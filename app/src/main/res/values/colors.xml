@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand / Base Colors -->
+    <color name="bg_black">#080C10</color>
+    <color name="bg_card">#11161F</color>
+    <color name="bg_card_secondary">#171F2C</color>
+    <color name="bg_card_selected">#1F2A3C</color>
+    <color name="card_border">#243042</color>
+
+    <!-- Neon Automotive Accents -->
+    <color name="neon_cyan">#00E5FF</color>
+    <color name="neon_green">#00E676</color>
+    <color name="neon_amber">#FFAB00</color>
+    <color name="neon_red">#FF3D00</color>
+    <color name="neon_blue">#2979FF</color>
+
+    <!-- Gauge Specific Colors -->
+    <color name="gauge_dark_bg">#0C1017</color>
+    <color name="gauge_track">#1E2735</color>
+    <color name="gauge_tick_minor">#425166</color>
+    <color name="gauge_tick_major">#94A6BE</color>
+    <color name="gauge_needle">#00E676</color>
+    <color name="gauge_needle_red">#FF3D00</color>
+    <color name="gauge_arc_normal">#00E676</color>
+    <color name="gauge_arc_warn">#FFAB00</color>
+    <color name="gauge_arc_danger">#FF3D00</color>
+
+    <!-- Texts -->
+    <color name="text_primary">#F4F7FB</color>
+    <color name="text_secondary">#8C9EB5</color>
+    <color name="text_muted">#4D5D70</color>
+    <color name="text_highlight">#00E5FF</color>
+
+    <!-- Status Indicators -->
+    <color name="status_connected">#00E676</color>
+    <color name="status_disconnected">#FF3D00</color>
+    <color name="status_connecting">#FFAB00</color>
+</resources>
