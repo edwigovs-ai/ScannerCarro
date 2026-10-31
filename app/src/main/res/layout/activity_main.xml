@@ -28,26 +28,41 @@
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
 
-                    <TextView
-                        android:id="@+id/tvBrand"
+                    <ImageView
+                        android:id="@+id/ivLogo"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="10dp"
+                        android:src="@drawable/logo_carinfo"
+                        android:contentDescription="CarInfo Logo" />
+
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="MACHINE OUTDOORS"
-                        android:textColor="@color/text_primary"
-                        android:textSize="18sp"
-                        android:textStyle="bold"
-                        android:letterSpacing="0.08" />
+                        android:orientation="vertical">
 
-                    <TextView
-                        android:id="@+id/tvVehicleSub"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="CHEVROLET JOY 2023 1.4L • MANUAL"
-                        android:textColor="@color/neon_cyan"
-                        android:textSize="11sp"
-                        android:letterSpacing="0.04" />
+                        <TextView
+                            android:id="@+id/tvBrand"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="CARINFO"
+                            android:textColor="@color/text_primary"
+                            android:textSize="18sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.08" />
+
+                        <TextView
+                            android:id="@+id/tvVehicleSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="CHEVROLET JOY 2023 1.4L • MANUAL"
+                            android:textColor="@color/neon_cyan"
+                            android:textSize="11sp"
+                            android:letterSpacing="0.04" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <!-- Status, Ambient Temp & OBD2 Connect Button -->

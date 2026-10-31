@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">Machine Scanner OBD2</string>
-    <string name="brand_title">MACHINE</string>
-    <string name="brand_subtitle">OUTDOORS</string>
+    <string name="app_name">carinfo</string>
+    <string name="brand_title">CARINFO</string>
+    <string name="brand_subtitle">DIAGNÓSTICO OBD2</string>
     <string name="default_vehicle">CHEVROLET JOY 2023 1.4L</string>
     <string name="vehicle_transmission">TRANSMISIÓN MANUAL 5 VEL.</string>
     <string name="dashboard_title">TABLERO GENERAL</string>
