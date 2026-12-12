@@ -5,49 +5,56 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
-import android.graphics.SweepGradient;
+import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 
 import androidx.annotation.Nullable;
 
 /**
- * Custom circular instrument cluster dial matching the Machine Outdoors design.
+ * Reloj circular estilo "Tablero General": esfera oscura, marcas con números, un arco verde
+ * que crece con el valor, zona roja fija al final y la lectura digital grande en el centro.
  */
 public class CircularGaugeView extends View {
+
+    private static final float START_ANGLE = 135f;
+    private static final float SWEEP_ANGLE = 270f;
+
+    private static final int GREEN = Color.parseColor("#3DD56D");
+    private static final int RED = Color.parseColor("#E5393B");
 
     private float minValue = 0f;
     private float maxValue = 200f;
     private float currentValue = 0f;
     private float animatedValue = 0f;
+    private boolean hasValue = false;
 
     private String labelText = "VELOCIDAD";
     private String unitText = "km/h";
-    private String subText = "";
     private boolean isRpm = false;
+    private float redZoneStart = 0.86f;
 
-    private Paint trackPaint;
-    private Paint arcPaint;
-    private Paint majorTickPaint;
-    private Paint minorTickPaint;
-    private Paint tickTextPaint;
-    private Paint valueTextPaint;
-    private Paint labelTextPaint;
-    private Paint unitTextPaint;
-    private Paint subTextPaint;
-    private Paint needlePaint;
-    private Paint centerHubPaint;
-    private Paint centerHubBorderPaint;
+    private final Paint facePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bezelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint arcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint redPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint majorTickPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint minorTickPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint tickTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint valueTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint labelTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint unitTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint markerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final RectF arcRect = new RectF();
-    private final Path needlePath = new Path();
-
-    // Gauge geometry: Start at 135° (bottom left) and sweep 270° to 45° (bottom right)
-    private static final float START_ANGLE = 135f;
-    private static final float SWEEP_ANGLE = 270f;
+    private float lastShaderSize = -1f;
 
     private ValueAnimator animator;
 
@@ -67,57 +74,49 @@ public class CircularGaugeView extends View {
     }
 
     private void init() {
-        trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bezelPaint.setStyle(Paint.Style.STROKE);
+        bezelPaint.setColor(Color.parseColor("#2B333D"));
+
         trackPaint.setStyle(Paint.Style.STROKE);
-        trackPaint.setColor(Color.parseColor("#1C2430"));
-        trackPaint.setStrokeCap(Paint.Cap.ROUND);
+        trackPaint.setColor(Color.parseColor("#1C232B"));
+        trackPaint.setStrokeCap(Paint.Cap.BUTT);
 
-        arcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         arcPaint.setStyle(Paint.Style.STROKE);
-        arcPaint.setStrokeCap(Paint.Cap.ROUND);
+        arcPaint.setColor(GREEN);
+        arcPaint.setStrokeCap(Paint.Cap.BUTT);
 
-        majorTickPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        majorTickPaint.setColor(Color.parseColor("#B0BEC5"));
+        glowPaint.setStyle(Paint.Style.STROKE);
+        glowPaint.setColor(GREEN);
+        glowPaint.setAlpha(45);
+
+        redPaint.setStyle(Paint.Style.STROKE);
+        redPaint.setColor(RED);
+        redPaint.setStrokeCap(Paint.Cap.BUTT);
+
         majorTickPaint.setStrokeCap(Paint.Cap.ROUND);
-
-        minorTickPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        minorTickPaint.setColor(Color.parseColor("#455A64"));
         minorTickPaint.setStrokeCap(Paint.Cap.ROUND);
+        minorTickPaint.setColor(Color.parseColor("#5B6672"));
 
-        tickTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        tickTextPaint.setColor(Color.parseColor("#CFD8DC"));
+        tickTextPaint.setColor(Color.parseColor("#E3E7EC"));
         tickTextPaint.setTextAlign(Paint.Align.CENTER);
+        tickTextPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
 
-        valueTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         valueTextPaint.setColor(Color.WHITE);
         valueTextPaint.setTextAlign(Paint.Align.CENTER);
-        valueTextPaint.setFakeBoldText(true);
+        valueTextPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
 
-        labelTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        labelTextPaint.setColor(Color.parseColor("#78909C"));
+        labelTextPaint.setColor(Color.parseColor("#AEB7C2"));
         labelTextPaint.setTextAlign(Paint.Align.CENTER);
-        labelTextPaint.setLetterSpacing(0.15f);
+        labelTextPaint.setLetterSpacing(0.06f);
 
-        unitTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        unitTextPaint.setColor(Color.parseColor("#90A4AE"));
+        unitTextPaint.setColor(Color.parseColor("#AEB7C2"));
         unitTextPaint.setTextAlign(Paint.Align.CENTER);
 
-        subTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        subTextPaint.setColor(Color.parseColor("#00E676"));
-        subTextPaint.setTextAlign(Paint.Align.CENTER);
-        subTextPaint.setFakeBoldText(true);
+        markerPaint.setColor(Color.WHITE);
+    }
 
-        needlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        needlePaint.setStyle(Paint.Style.FILL);
-        needlePaint.setColor(Color.parseColor("#00E676"));
-
-        centerHubPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        centerHubPaint.setStyle(Paint.Style.FILL);
-        centerHubPaint.setColor(Color.parseColor("#10151C"));
-
-        centerHubBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        centerHubBorderPaint.setStyle(Paint.Style.STROKE);
-        centerHubBorderPaint.setColor(Color.parseColor("#00E676"));
+    private float dp(float v) {
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
     }
 
     public void configure(float min, float max, String label, String unit, boolean rpm) {
@@ -129,14 +128,28 @@ public class CircularGaugeView extends View {
         invalidate();
     }
 
+    /** Fracción (0..1) del recorrido donde empieza la zona roja. */
+    public void setRedZoneStart(float fraction) {
+        this.redZoneStart = Math.max(0f, Math.min(1f, fraction));
+        invalidate();
+    }
+
+    /** Valor NaN = sin dato: muestra "--". */
     public void setValue(float value) {
+        if (Float.isNaN(value)) {
+            if (animator != null) animator.cancel();
+            hasValue = false;
+            currentValue = minValue;
+            animatedValue = minValue;
+            invalidate();
+            return;
+        }
         float clamped = Math.max(minValue, Math.min(maxValue, value));
-        if (Math.abs(clamped - currentValue) < 0.1f) return;
+        if (hasValue && Math.abs(clamped - currentValue) < 0.1f) return;
+        hasValue = true;
         currentValue = clamped;
 
-        if (animator != null && animator.isRunning()) {
-            animator.cancel();
-        }
+        if (animator != null && animator.isRunning()) animator.cancel();
         animator = ValueAnimator.ofFloat(animatedValue, currentValue);
         animator.setDuration(220);
         animator.setInterpolator(new DecelerateInterpolator());
@@ -147,15 +160,9 @@ public class CircularGaugeView extends View {
         animator.start();
     }
 
-    public void setSubText(String text) {
-        this.subText = text;
-        invalidate();
-    }
-
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
@@ -163,148 +170,100 @@ public class CircularGaugeView extends View {
         float size = Math.min(w, h);
         float cx = w / 2f;
         float cy = h / 2f;
-        float radius = (size / 2f) * 0.88f;
+        float radius = size / 2f - dp(2f);
 
-        float strokeWidth = size * 0.045f;
-        trackPaint.setStrokeWidth(strokeWidth);
-        arcPaint.setStrokeWidth(strokeWidth);
+        // 1. Esfera con degradado y bisel
+        if (lastShaderSize != size) {
+            facePaint.setShader(new RadialGradient(cx, cy, radius,
+                    new int[]{Color.parseColor("#1A2029"), Color.parseColor("#11161C"), Color.parseColor("#0A0D11")},
+                    new float[]{0f, 0.7f, 1f}, Shader.TileMode.CLAMP));
+            lastShaderSize = size;
+        }
+        canvas.drawCircle(cx, cy, radius, facePaint);
+        bezelPaint.setStrokeWidth(Math.max(1f, size * 0.008f));
+        canvas.drawCircle(cx, cy, radius, bezelPaint);
 
-        arcRect.set(cx - radius, cy - radius, cx + radius, cy + radius);
+        // 2. Arcos: pista, valor (verde) y zona roja fija
+        float bandR = radius * 0.89f;
+        float bandW = size * 0.024f;
+        arcRect.set(cx - bandR, cy - bandR, cx + bandR, cy + bandR);
+        trackPaint.setStrokeWidth(bandW);
+        arcPaint.setStrokeWidth(bandW);
+        redPaint.setStrokeWidth(bandW);
+        glowPaint.setStrokeWidth(bandW * 3.2f);
 
-        // Draw background arc track
         canvas.drawArc(arcRect, START_ANGLE, SWEEP_ANGLE, false, trackPaint);
 
-        // Draw dynamic value arc
         float progress = (animatedValue - minValue) / (maxValue - minValue);
         progress = Math.max(0f, Math.min(1f, progress));
-        float currentSweep = progress * SWEEP_ANGLE;
 
-        if (progress > 0.85f) {
-            arcPaint.setColor(Color.parseColor("#FF3D00"));
-            needlePaint.setColor(Color.parseColor("#FF3D00"));
-            centerHubBorderPaint.setColor(Color.parseColor("#FF3D00"));
-        } else if (progress > 0.70f) {
-            arcPaint.setColor(Color.parseColor("#FFAB00"));
-            needlePaint.setColor(Color.parseColor("#FFAB00"));
-            centerHubBorderPaint.setColor(Color.parseColor("#FFAB00"));
-        } else {
-            arcPaint.setColor(Color.parseColor("#00E676"));
-            needlePaint.setColor(Color.parseColor("#00E676"));
-            centerHubBorderPaint.setColor(Color.parseColor("#00E676"));
+        float greenSweep = Math.min(progress, redZoneStart) * SWEEP_ANGLE;
+        if (hasValue && greenSweep > 0.5f) {
+            canvas.drawArc(arcRect, START_ANGLE, greenSweep, false, glowPaint);
+            canvas.drawArc(arcRect, START_ANGLE, greenSweep, false, arcPaint);
         }
 
-        if (currentSweep > 0) {
-            canvas.drawArc(arcRect, START_ANGLE, currentSweep, false, arcPaint);
-        }
+        float redStartAngle = START_ANGLE + redZoneStart * SWEEP_ANGLE;
+        float redSweep = (1f - redZoneStart) * SWEEP_ANGLE;
+        redPaint.setAlpha(hasValue && progress > redZoneStart ? 255 : 200);
+        canvas.drawArc(arcRect, redStartAngle, redSweep, false, redPaint);
 
-        // Draw ticks and labels
-        int totalMajorSteps = isRpm ? 7 : 10;
-        int minorStepsPerMajor = 2;
-        int totalTicks = totalMajorSteps * minorStepsPerMajor;
+        // 3. Marcas y números
+        int majorSteps = isRpm ? (int) ((maxValue - minValue) / 1000f) : 10;
+        int minorPerMajor = isRpm ? 4 : 2;
+        int totalTicks = majorSteps * minorPerMajor;
 
-        majorTickPaint.setStrokeWidth(size * 0.012f);
-        minorTickPaint.setStrokeWidth(size * 0.007f);
-        tickTextPaint.setTextSize(size * 0.065f);
+        majorTickPaint.setStrokeWidth(size * 0.011f);
+        minorTickPaint.setStrokeWidth(size * 0.006f);
+        tickTextPaint.setTextSize(size * (isRpm ? 0.07f : 0.06f));
 
-        float tickInnerRadiusMajor = radius - strokeWidth * 0.8f;
-        float tickOuterRadius = radius - strokeWidth * 0.1f;
-        float tickInnerRadiusMinor = radius - strokeWidth * 0.5f;
-        float textRadius = radius - strokeWidth * 1.5f;
+        float tickOuter = radius * 0.83f;
+        float majorInner = tickOuter - radius * 0.085f;
+        float minorInner = tickOuter - radius * 0.045f;
+        float textR = radius * (isRpm ? 0.63f : 0.60f);
 
         for (int i = 0; i <= totalTicks; i++) {
-            float tickFraction = (float) i / totalTicks;
-            float angleDeg = START_ANGLE + tickFraction * SWEEP_ANGLE;
-            double angleRad = Math.toRadians(angleDeg);
-
-            boolean isMajor = (i % minorStepsPerMajor == 0);
-            float innerR = isMajor ? tickInnerRadiusMajor : tickInnerRadiusMinor;
-            Paint p = isMajor ? majorTickPaint : minorTickPaint;
-
-            float x1 = (float) (cx + innerR * Math.cos(angleRad));
-            float y1 = (float) (cy + innerR * Math.sin(angleRad));
-            float x2 = (float) (cx + tickOuterRadius * Math.cos(angleRad));
-            float y2 = (float) (cy + tickOuterRadius * Math.sin(angleRad));
-
-            // Warning / danger tick colors for high RPM or Speed
-            if (tickFraction > 0.85f) {
+            float f = (float) i / totalTicks;
+            double a = Math.toRadians(START_ANGLE + f * SWEEP_ANGLE);
+            boolean major = i % minorPerMajor == 0;
+            boolean inRed = f >= redZoneStart - 0.001f;
+            Paint p;
+            if (major) {
+                majorTickPaint.setColor(inRed ? RED : Color.parseColor("#D5DBE2"));
                 p = majorTickPaint;
-                majorTickPaint.setColor(Color.parseColor("#FF3D00"));
             } else {
-                majorTickPaint.setColor(Color.parseColor("#B0BEC5"));
+                minorTickPaint.setColor(inRed ? RED : Color.parseColor("#5B6672"));
+                p = minorTickPaint;
             }
+            float inner = major ? majorInner : minorInner;
+            float cos = (float) Math.cos(a);
+            float sin = (float) Math.sin(a);
+            canvas.drawLine(cx + inner * cos, cy + inner * sin, cx + tickOuter * cos, cy + tickOuter * sin, p);
 
-            canvas.drawLine(x1, y1, x2, y2, p);
-
-            // Draw major tick text
-            if (isMajor) {
-                float val = minValue + tickFraction * (maxValue - minValue);
-                String tickStr;
-                if (isRpm) {
-                    tickStr = String.valueOf((int) (val / 1000f));
-                } else {
-                    tickStr = String.valueOf((int) val);
-                }
-
-                float tx = (float) (cx + textRadius * Math.cos(angleRad));
-                float ty = (float) (cy + textRadius * Math.sin(angleRad) + tickTextPaint.getTextSize() * 0.35f);
-                canvas.drawText(tickStr, tx, ty, tickTextPaint);
+            if (major) {
+                float val = minValue + f * (maxValue - minValue);
+                String s = isRpm ? String.valueOf(Math.round(val / 1000f)) : String.valueOf(Math.round(val));
+                float tx = cx + textR * cos;
+                float ty = cy + textR * sin - (tickTextPaint.descent() + tickTextPaint.ascent()) / 2f;
+                canvas.drawText(s, tx, ty, tickTextPaint);
             }
         }
 
-        // Draw needle
-        float needleAngleDeg = START_ANGLE + progress * SWEEP_ANGLE;
-        double needleAngleRad = Math.toRadians(needleAngleDeg);
-        float needleLen = radius * 0.72f;
-
-        needlePath.reset();
-        float baseWidth = size * 0.035f;
-        double perpAngleRad = needleAngleRad + Math.PI / 2.0;
-
-        float nx = (float) (cx + needleLen * Math.cos(needleAngleRad));
-        float ny = (float) (cy + needleLen * Math.sin(needleAngleRad));
-        float bx1 = (float) (cx + baseWidth * Math.cos(perpAngleRad));
-        float by1 = (float) (cy + baseWidth * Math.sin(perpAngleRad));
-        float bx2 = (float) (cx - baseWidth * Math.cos(perpAngleRad));
-        float by2 = (float) (cy - baseWidth * Math.sin(perpAngleRad));
-
-        needlePath.moveTo(nx, ny);
-        needlePath.lineTo(bx1, by1);
-        needlePath.lineTo(bx2, by2);
-        needlePath.close();
-
-        canvas.drawPath(needlePath, needlePaint);
-
-        // Center hub
-        float hubRadius = size * 0.08f;
-        canvas.drawCircle(cx, cy, hubRadius, centerHubPaint);
-        centerHubBorderPaint.setStrokeWidth(size * 0.015f);
-        canvas.drawCircle(cx, cy, hubRadius, centerHubBorderPaint);
-
-        // Center digital readout texts
-        labelTextPaint.setTextSize(size * 0.065f);
-        valueTextPaint.setTextSize(size * 0.22f);
-        unitTextPaint.setTextSize(size * 0.075f);
-        subTextPaint.setTextSize(size * 0.08f);
-
-        float labelY = cy - size * 0.16f;
-        canvas.drawText(labelText, cx, labelY, labelTextPaint);
-
-        String displayVal;
-        if (isRpm) {
-            displayVal = String.valueOf((int) animatedValue);
-        } else {
-            displayVal = String.valueOf((int) Math.round(animatedValue));
+        // 4. Marcador en la punta del arco
+        if (hasValue) {
+            double ma = Math.toRadians(START_ANGLE + progress * SWEEP_ANGLE);
+            markerPaint.setColor(progress > redZoneStart ? RED : Color.WHITE);
+            canvas.drawCircle(cx + bandR * (float) Math.cos(ma), cy + bandR * (float) Math.sin(ma), bandW * 0.95f, markerPaint);
         }
 
-        float valY = cy + size * 0.12f;
-        canvas.drawText(displayVal, cx, valY, valueTextPaint);
+        // 5. Lectura central
+        labelTextPaint.setTextSize(size * (isRpm ? 0.062f : 0.052f));
+        valueTextPaint.setTextSize(size * 0.2f);
+        unitTextPaint.setTextSize(size * 0.068f);
 
-        float unitY = cy + size * 0.23f;
-        canvas.drawText(unitText, cx, unitY, unitTextPaint);
-
-        if (subText != null && !subText.isEmpty()) {
-            float subY = cy + size * 0.35f;
-            canvas.drawText(subText, cx, subY, subTextPaint);
-        }
+        canvas.drawText(labelText, cx, cy - size * 0.125f, labelTextPaint);
+        String display = hasValue ? String.valueOf(Math.round(animatedValue)) : "--";
+        canvas.drawText(display, cx, cy + size * 0.075f, valueTextPaint);
+        canvas.drawText(unitText, cx, cy + size * 0.165f, unitTextPaint);
     }
 }

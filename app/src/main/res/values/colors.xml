@@ -35,4 +35,17 @@
     <color name="status_connected">#00E676</color>
     <color name="status_disconnected">#FF3D00</color>
     <color name="status_connecting">#FFAB00</color>
+
+    <!-- Paleta "Tablero General" (propuesta) -->
+    <color name="dash_bg">#0A0D11</color>
+    <color name="dash_card">#11161C</color>
+    <color name="dash_border">#1E252E</color>
+    <color name="dash_text">#F1F3F6</color>
+    <color name="dash_label">#C2C9D2</color>
+    <color name="dash_dim">#7C8693</color>
+    <color name="dash_icon">#A9B3BF</color>
+    <color name="dash_green">#3DD56D</color>
+    <color name="dash_red">#E5393B</color>
+    <color name="dash_track">#262D36</color>
+    <color name="dash_nav_active">#15231A</color>
 </resources>

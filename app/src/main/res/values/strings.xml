@@ -5,6 +5,8 @@
     <string name="default_vehicle">CHEVROLET JOY 2023 1.4L</string>
     <string name="vehicle_transmission">TRANSMISIÓN MANUAL 5 VEL.</string>
     <string name="dashboard_title">TABLERO GENERAL</string>
+    <string name="vehicle_header">VEHÍCULO SIN IDENTIFICAR</string>
+    <string name="label_ambient_temp">TEMP. AMBIENTE</string>
 
     <!-- Navigation Tabs -->
     <string name="nav_inicio">INICIO</string>

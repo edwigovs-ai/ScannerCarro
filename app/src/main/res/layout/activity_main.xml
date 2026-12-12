@@ -1,176 +1,131 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Generado para replicar el "Tablero General" de propuesta.jpg en un celular. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_black">
+    android:background="@color/dash_bg"
+    android:orientation="vertical">
+
+    <!-- Encabezado: título, vehículo, iconos de estado y temperatura ambiente -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="8dp">
+
+        <ImageView
+            android:id="@+id/ivLogo"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="10dp"
+            android:contentDescription="CarInfo"
+            android:src="@drawable/logo_carinfo" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvDashTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.03"
+                android:text="@string/dashboard_title"
+                android:textColor="@color/dash_text"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/tvVehicleSub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="@string/vehicle_header"
+                android:textColor="@color/dash_label"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/btnBluetooth"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Conectar escáner OBD2"
+            android:padding="7dp"
+            android:src="@drawable/ic_bluetooth"
+            app:tint="@color/dash_label" />
+
+        <ImageView
+            android:id="@+id/ivGps"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:contentDescription="GPS"
+            android:padding="7dp"
+            android:src="@drawable/ic_location"
+            app:tint="@color/dash_label" />
+
+        <ImageView
+            android:id="@+id/ivSignal"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:contentDescription="Datos OBD2"
+            android:padding="8dp"
+            android:src="@drawable/ic_signal"
+            app:tint="@color/dash_label" />
+
+        <TextView
+            android:id="@+id/tvAmbientVal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:fontFamily="sans-serif-medium"
+            android:text="--°C"
+            android:textColor="@color/dash_text"
+            android:textSize="16sp" />
+    </LinearLayout>
+
+    <!-- Páginas: tablero, mapa y diagnóstico -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/scrollDash"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginBottom="56dp"
         android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="12dp">
+        <!-- Relojes: RPM y velocidad -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="186dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
 
-            <!-- Top Header Bar -->
-            <RelativeLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingBottom="8dp">
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <ImageView
-                        android:id="@+id/ivLogo"
-                        android:layout_width="38dp"
-                        android:layout_height="38dp"
-                        android:layout_marginEnd="10dp"
-                        android:src="@drawable/logo_carinfo"
-                        android:contentDescription="CarInfo Logo" />
-
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/tvBrand"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="CARINFO"
-                            android:textColor="@color/text_primary"
-                            android:textSize="18sp"
-                            android:textStyle="bold"
-                            android:letterSpacing="0.08" />
-
-                        <TextView
-                            android:id="@+id/tvVehicleSub"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="CHEVROLET JOY 2023 1.4L • MANUAL"
-                            android:textColor="@color/neon_cyan"
-                            android:textSize="11sp"
-                            android:letterSpacing="0.04" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- Status, Ambient Temp & OBD2 Connect Button -->
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentEnd="true"
-                    android:layout_centerVertical="true"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <TextView
-                        android:id="@+id/tvAmbientVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="24 °C"
-                        android:textColor="@color/text_primary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp"
-                        android:layout_marginEnd="6dp"
-                        android:background="@drawable/bg_card_dark" />
-
-                    <TextView
-                        android:id="@+id/tvStatusBadge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="● DESCONECTADO"
-                        android:textColor="@color/neon_red"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp"
-                        android:background="@drawable/bg_card_dark" />
-
-                    <Button
-                        android:id="@+id/btnConnectBt"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:text="CONECTAR"
-                        android:textColor="@color/bg_black"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:backgroundTint="@color/neon_cyan" />
-                </LinearLayout>
-            </RelativeLayout>
-
-            <!-- Main Speedometer Hero View -->
             <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="260dp"
-                android:background="@drawable/bg_card_dark"
-                android:padding="6dp"
-                android:layout_marginTop="4dp">
-
-                <com.machine.outdoors.scannercarro.view.CircularGaugeView
-                    android:id="@+id/gaugeSpeed"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
-
-                <!-- Bottom indicators over gauge -->
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="bottom|center_horizontal"
-                    android:layout_marginBottom="10dp"
-                    android:orientation="horizontal"
-                    android:gravity="center">
-
-                    <TextView
-                        android:id="@+id/tvGearBadge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="M/T N"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:paddingTop="2dp"
-                        android:paddingBottom="2dp"
-                        android:background="@drawable/bg_card_dark" />
-
-                    <TextView
-                        android:id="@+id/tvRpmReadout"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
-                        android:text="0 RPM"
-                        android:textColor="@color/neon_green"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </FrameLayout>
-
-            <!-- Secondary RPM Cluster (Compact Dial) -->
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="160dp"
-                android:background="@drawable/bg_card_dark"
-                android:layout_marginTop="8dp"
-                android:padding="4dp">
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginEnd="3dp"
+                android:background="@drawable/bg_dash_card"
+                android:padding="8dp">
 
                 <com.machine.outdoors.scannercarro.view.CircularGaugeView
                     android:id="@+id/gaugeRpm"
@@ -178,428 +133,486 @@
                     android:layout_height="match_parent" />
             </FrameLayout>
 
-            <!-- 3 TEMPERATURES CLUSTER (Refrigerante, Aceite, Ambiente) -->
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="3dp"
+                android:background="@drawable/bg_dash_card"
+                android:padding="8dp">
+
+                <com.machine.outdoors.scannercarro.view.CircularGaugeView
+                    android:id="@+id/gaugeSpeed"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <!-- Temperaturas: refrigerante, aceite y ambiente -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+            <include
+                android:id="@+id/cardCoolant"
+                layout="@layout/item_metric_card"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="3dp" />
+            <include
+                android:id="@+id/cardOil"
+                layout="@layout/item_metric_card"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp"
+                android:layout_marginEnd="3dp" />
+            <include
+                android:id="@+id/cardAmbient"
+                layout="@layout/item_metric_card"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp" />
+        </LinearLayout>
+
+        <!-- Batería y carga del motor -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+            <include
+                android:id="@+id/cardBattery"
+                layout="@layout/item_metric_card"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="3dp" />
+            <include
+                android:id="@+id/cardLoad"
+                layout="@layout/item_metric_card"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp" />
+        </LinearLayout>
+
+        <!-- Múltiple, acelerador y economía -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+            <include
+                android:id="@+id/cardMap"
+                layout="@layout/item_metric_card"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="3dp" />
+            <include
+                android:id="@+id/cardThrottle"
+                layout="@layout/item_metric_card"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp"
+                android:layout_marginEnd="3dp" />
+            <include
+                android:id="@+id/cardEconomy"
+                layout="@layout/item_metric_card"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp" />
+        </LinearLayout>
+
+        <!-- Ajustes de mezcla de combustible -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+            <include
+                android:id="@+id/cardStft"
+                layout="@layout/item_metric_card"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="3dp" />
+            <include
+                android:id="@+id/cardLtft"
+                layout="@layout/item_metric_card"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp" />
+        </LinearLayout>
+
+        <!-- Franja de resumen: combustible, rango, odómetro, horas de motor, vehículo -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_dash_card"
+            android:orientation="vertical">
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
 
-                <!-- 1. Temp Refrigerante -->
-                <LinearLayout
+                <include
+                    android:id="@+id/infoFuel"
+                    layout="@layout/item_info_cell"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="4dp"
-                    android:background="@drawable/bg_card_dark"
-                    android:orientation="vertical"
-                    android:padding="10dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="REFRIGERANTE"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="9sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvCoolantVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="-- °C"
-                        android:textColor="@color/neon_cyan"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
-
-                    <com.machine.outdoors.scannercarro.view.HorizontalBarGaugeView
-                        android:id="@+id/barCoolant"
-                        android:layout_width="match_parent"
-                        android:layout_height="16dp"
-                        android:layout_marginTop="3dp" />
-                </LinearLayout>
-
-                <!-- 2. Temp Aceite -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="2dp"
-                    android:layout_marginEnd="2dp"
-                    android:background="@drawable/bg_card_dark"
-                    android:orientation="vertical"
-                    android:padding="10dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="ACEITE MOTOR"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="9sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvOilVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="-- °C"
-                        android:textColor="@color/neon_amber"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
-
-                    <com.machine.outdoors.scannercarro.view.HorizontalBarGaugeView
-                        android:id="@+id/barOil"
-                        android:layout_width="match_parent"
-                        android:layout_height="16dp"
-                        android:layout_marginTop="3dp" />
-                </LinearLayout>
-
-                <!-- 3. Temp Ambiente -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/bg_card_dark"
-                    android:orientation="vertical"
-                    android:padding="10dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="AMBIENTE"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="9sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvAmbientCardVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="24 °C"
-                        android:textColor="@color/neon_green"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
-
-                    <com.machine.outdoors.scannercarro.view.HorizontalBarGaugeView
-                        android:id="@+id/barAmbient"
-                        android:layout_width="match_parent"
-                        android:layout_height="16dp"
-                        android:layout_marginTop="3dp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- Batería y Carga Motor (2 Columns) -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:orientation="horizontal">
-
-                <!-- Batería -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="4dp"
-                    android:background="@drawable/bg_card_dark"
-                    android:orientation="vertical"
-                    android:padding="10dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="VOLTAJE BATERÍA"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="9sp"
-                        android:letterSpacing="0.05" />
-
-                    <TextView
-                        android:id="@+id/tvBatteryVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="-- V"
-                        android:textColor="@color/text_primary"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
-
-                    <com.machine.outdoors.scannercarro.view.HorizontalBarGaugeView
-                        android:id="@+id/barBattery"
-                        android:layout_width="match_parent"
-                        android:layout_height="16dp"
-                        android:layout_marginTop="3dp" />
-                </LinearLayout>
-
-                <!-- Carga Motor -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/bg_card_dark"
-                    android:orientation="vertical"
-                    android:padding="10dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="CARGA MOTOR"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="9sp"
-                        android:letterSpacing="0.05" />
-
-                    <TextView
-                        android:id="@+id/tvEngineLoadVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="-- %"
-                        android:textColor="@color/text_primary"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
-
-                    <com.machine.outdoors.scannercarro.view.HorizontalBarGaugeView
-                        android:id="@+id/barEngineLoad"
-                        android:layout_width="match_parent"
-                        android:layout_height="16dp"
-                        android:layout_marginTop="3dp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- Detailed Telemetry Row (Acelerador TPS, MAP, Consumo km/L) -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:orientation="horizontal">
-
-                <!-- TPS Throttle -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="3dp"
-                    android:background="@drawable/bg_card_dark"
-                    android:orientation="vertical"
-                    android:padding="8dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="ACELERADOR TPS"
-                        android:textColor="@color/text_muted"
-                        android:textSize="9sp" />
-
-                    <TextView
-                        android:id="@+id/tvThrottleVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="-- %"
-                        android:textColor="@color/neon_cyan"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- MAP -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="2dp"
-                    android:layout_marginEnd="2dp"
-                    android:background="@drawable/bg_card_dark"
-                    android:orientation="vertical"
-                    android:padding="8dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="PRESIÓN MAP"
-                        android:textColor="@color/text_muted"
-                        android:textSize="9sp" />
-
-                    <TextView
-                        android:id="@+id/tvMapVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="-- kPa"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- Real Instant Economy -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="3dp"
-                    android:background="@drawable/bg_card_dark"
-                    android:orientation="vertical"
-                    android:padding="8dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="CONSUMO REAL"
-                        android:textColor="@color/text_muted"
-                        android:textSize="9sp" />
-
-                    <TextView
-                        android:id="@+id/tvEconomyVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="-- km/L"
-                        android:textColor="@color/neon_green"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- Fuel Level & Dynamic Range / Odometer -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_card_dark"
-                android:orientation="horizontal"
-                android:padding="12dp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="COMBUSTIBLE (ECU)"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="10sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvFuelVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="-- %"
-                        android:textColor="@color/neon_green"
-                        android:textSize="20sp"
-                        android:textStyle="bold" />
-
-                    <com.machine.outdoors.scannercarro.view.HorizontalBarGaugeView
-                        android:id="@+id/barFuel"
-                        android:layout_width="match_parent"
-                        android:layout_height="18dp"
-                        android:layout_marginTop="4dp" />
-                </LinearLayout>
+                    android:layout_weight="1" />
 
                 <View
                     android:layout_width="1dp"
                     android:layout_height="match_parent"
-                    android:layout_marginStart="12dp"
-                    android:layout_marginEnd="12dp"
-                    android:background="@color/card_border" />
+                    android:layout_marginTop="10dp"
+                    android:layout_marginBottom="10dp"
+                    android:background="@color/dash_border" />
 
-                <LinearLayout
+                <include
+                    android:id="@+id/infoRange"
+                    layout="@layout/item_info_cell"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/tvRangeVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="RANGO: -- km"
-                        android:textColor="@color/neon_cyan"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvOdometerVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="36,000 km"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="(Toca para calibrar km)"
-                        android:textColor="@color/text_muted"
-                        android:textSize="9sp" />
-                </LinearLayout>
+                    android:layout_weight="1" />
             </LinearLayout>
-
-            <!-- Footer GPS & Info Bar -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="10dp"
+                android:background="@color/dash_border" />
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
+
+                <include
+                    android:id="@+id/infoOdometer"
+                    layout="@layout/item_info_cell"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1" />
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginBottom="10dp"
+                    android:background="@color/dash_border" />
+
+                <include
+                    android:id="@+id/infoEngineHours"
+                    layout="@layout/item_info_cell"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1" />
+            </LinearLayout>
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="10dp"
+                android:background="@color/dash_border" />
+            <include
+                android:id="@+id/infoVehicle"
+                layout="@layout/item_info_cell"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <!-- Pie: actualización, conexión, coordenadas y altitud -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
 
                 <TextView
                     android:id="@+id/tvLastUpdated"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="ACTUALIZADO: --:--:--"
-                    android:textColor="@color/text_muted"
-                    android:textSize="11sp" />
+                    android:textColor="@color/dash_label"
+                    android:textSize="10.5sp" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/tvStatusBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:drawablePadding="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:padding="4dp"
+                    android:text="@string/status_disconnected"
+                    android:textColor="@color/dash_red"
+                    android:textSize="10.5sp" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
 
                 <TextView
                     android:id="@+id/tvGpsCoords"
-                    android:layout_width="0dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="end"
-                    android:text="25°02'44 N • ALT: 870m"
-                    android:textColor="@color/text_muted"
-                    android:textSize="11sp" />
-            </LinearLayout>
+                    android:text="GPS: sin señal"
+                    android:textColor="@color/dash_label"
+                    android:textSize="10.5sp" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/tvAltitude"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="ALTITUD: -- m"
+                    android:textColor="@color/dash_label"
+                    android:textSize="10.5sp" />
+        </LinearLayout>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Bottom Navigation Bar for Mobile -->
+        <include
+            android:id="@+id/pageMap"
+            layout="@layout/page_map"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/pageDiag"
+            layout="@layout/page_diag"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/dash_border" />
+
+    <!-- Navegación inferior -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_gravity="bottom"
-        android:background="@color/bg_card"
-        android:elevation="8dp"
-        android:orientation="horizontal">
+        android:layout_height="60dp"
+        android:background="@color/dash_card"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp">
 
-        <TextView
+        <LinearLayout
+            android:id="@+id/navInicio"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginTop="5dp"
+            android:layout_marginBottom="5dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_nav_home"
+                app:tint="@color/dash_label" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:text="INICIO"
+                android:textColor="@color/dash_label"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/navTablero"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:layout_marginTop="5dp"
+            android:layout_marginBottom="5dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:background="@drawable/bg_nav_active"
             android:gravity="center"
-            android:text="TABLERO TELEMETRÍA"
-            android:textColor="@color/neon_cyan"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
 
-        <TextView
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_nav_dashboard"
+                app:tint="@color/dash_green" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:text="TABLERO"
+                android:textColor="@color/dash_green"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/navMapa"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginTop="5dp"
+            android:layout_marginBottom="5dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_nav_map"
+                app:tint="@color/dash_label" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:text="MAPA"
+                android:textColor="@color/dash_label"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/navMusica"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginTop="5dp"
+            android:layout_marginBottom="5dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_nav_music"
+                app:tint="@color/dash_label" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:text="MÚSICA"
+                android:textColor="@color/dash_label"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/navDiagnostico"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:layout_marginTop="5dp"
+            android:layout_marginBottom="5dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:background="?attr/selectableItemBackground"
             android:gravity="center"
-            android:text="DIAGNÓSTICO DTC"
-            android:textColor="@color/text_secondary"
-            android:textSize="12sp" />
-    </LinearLayout>
+            android:orientation="vertical">
 
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_nav_diagnostic"
+                app:tint="@color/dash_label" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:text="DIAGNÓSTICO"
+                android:textColor="@color/dash_label"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/navAjustes"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginTop="5dp"
+            android:layout_marginBottom="5dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_nav_settings"
+                app:tint="@color/dash_label" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:text="AJUSTES"
+                android:textColor="@color/dash_label"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

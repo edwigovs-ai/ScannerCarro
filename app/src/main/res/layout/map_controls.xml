@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Controles del mapa: brújula, zoom, centrar y capas -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:gravity="center_horizontal"
+    android:orientation="vertical">
+
+    <ImageView
+        android:id="@+id/btnCompass"
+        android:layout_width="@dimen/map_btn"
+        android:layout_height="@dimen/map_btn"
+        android:background="@drawable/bg_map_button"
+        android:contentDescription="Orientación del mapa"
+        android:padding="4dp"
+        android:src="@drawable/ic_compass" />
+
+    <LinearLayout
+        android:layout_width="@dimen/map_btn"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/map_gap"
+        android:background="@drawable/bg_map_pill"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/btnZoomIn"
+            android:layout_width="@dimen/map_btn"
+            android:layout_height="@dimen/map_btn"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Acercar"
+            android:padding="9dp"
+            android:src="@drawable/ic_zoom_in"
+            app:tint="@color/dash_text" />
+
+        <View
+            android:layout_width="20dp"
+            android:layout_height="1dp"
+            android:layout_gravity="center_horizontal"
+            android:background="@color/dash_border" />
+
+        <ImageView
+            android:id="@+id/btnZoomOut"
+            android:layout_width="@dimen/map_btn"
+            android:layout_height="@dimen/map_btn"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Alejar"
+            android:padding="9dp"
+            android:src="@drawable/ic_zoom_out"
+            app:tint="@color/dash_text" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/btnRecenter"
+        android:layout_width="@dimen/map_btn"
+        android:layout_height="@dimen/map_btn"
+        android:layout_marginTop="@dimen/map_gap"
+        android:background="@drawable/bg_map_button"
+        android:contentDescription="Centrar en mi posición"
+        android:padding="9dp"
+        android:src="@drawable/ic_recenter"
+        app:tint="@color/dash_text" />
+
+    <ImageView
+        android:id="@+id/btnLayers"
+        android:layout_width="@dimen/map_btn"
+        android:layout_height="@dimen/map_btn"
+        android:layout_marginTop="@dimen/map_gap"
+        android:background="@drawable/bg_map_button"
+        android:contentDescription="Cambiar capa del mapa"
+        android:padding="9dp"
+        android:src="@drawable/ic_layers"
+        app:tint="@color/dash_text" />
+
+    <ImageView
+        android:id="@+id/btnSearch"
+        android:layout_width="@dimen/map_btn"
+        android:layout_height="@dimen/map_btn"
+        android:layout_marginTop="@dimen/map_gap"
+        android:background="@drawable/bg_map_button"
+        android:contentDescription="Buscar destino"
+        android:padding="9dp"
+        android:src="@drawable/ic_search"
+        app:tint="@color/dash_text" />
+</LinearLayout>

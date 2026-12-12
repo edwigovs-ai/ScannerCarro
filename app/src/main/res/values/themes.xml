@@ -9,8 +9,8 @@
         <item name="colorSecondaryVariant">#00C853</item>
         <item name="colorOnSecondary">#000000</item>
         <!-- Status bar and navigation bar -->
-        <item name="android:statusBarColor">@color/bg_black</item>
-        <item name="android:navigationBarColor">@color/bg_black</item>
-        <item name="android:windowBackground">@color/bg_black</item>
+        <item name="android:statusBarColor">@color/dash_bg</item>
+        <item name="android:navigationBarColor">@color/dash_bg</item>
+        <item name="android:windowBackground">@color/dash_bg</item>
     </style>
 </resources>

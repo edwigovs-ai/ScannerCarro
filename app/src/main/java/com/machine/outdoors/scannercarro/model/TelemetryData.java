@@ -1,34 +1,50 @@
 package com.machine.outdoors.scannercarro.model;
 
-public class TelemetryData {
-    public float speed = 0f;             // km/h (0 - 200)
-    public float rpm = 0f;               // RPM (0 - 7000)
-    public float coolantTemp = 0f;       // °C (PID 0105: Coolant Temp)
-    public float oilTemp = 0f;           // °C
-    public float ambientTemp = 24f;      // °C (PID 0146: Ambient Air Temp)
-    public float batteryVoltage = 0f;    // V (ATRV: Battery Voltage)
-    public float engineLoad = 0f;        // % (PID 0104: Engine Load)
-    public float manifoldPressure = 0f;  // kPa (PID 010B: MAP)
-    public float throttlePosition = 0f;  // % (PID 0111: TPS)
-    public float instantEconomy = 0f;    // km/L
-    public float stft = 0f;              // % (PID 0106: Short Term Fuel Trim)
-    public float ltft = 0f;              // % (PID 0107: Long Term Fuel Trim)
-    public float fuelLevel = 0f;         // % (PID 012F: Real Fuel Level from ECU)
-    public float safeRangeKm = 0f;       // km
-    public float totalRangeKm = 0f;      // km
-    public float odometerKm = 36000f;    // km (Jeep Wrangler odometer base ~36,000 km)
-    public float engineHours = 0f;       // h
-    public float tripKm = 0f;            // km
-    public String tripTime = "00:00 h";
-    public String currentGear = "N";
-    public String vehicleName = "CHEVROLET JOY 2023 1.4L";
-    public String transmission = "MANUAL 5 VEL.";
+/**
+ * Instantánea de la telemetría leída del vehículo. Los valores NaN significan
+ * "la ECU no lo reporta / aún sin lectura".
+ */
+public class TelemetryData implements Cloneable {
+    public float speed = 0f;             // km/h (PID 010D)
+    public float rpm = 0f;               // RPM (PID 010C)
+    public float coolantTemp = 0f;       // °C (PID 0105)
+    public float oilTemp = 0f;           // °C (PID 015C, o estimada si la ECU no la tiene)
+    public boolean oilTempEstimated = false;
+    public float ambientTemp = Float.NaN; // °C (PID 0146)
+    public float intakeTemp = Float.NaN;  // °C (PID 010F)
+    public float batteryVoltage = 0f;    // V (ATRV)
+    public float engineLoad = 0f;        // % (PID 0104)
+    public float manifoldPressure = 0f;  // kPa (PID 010B)
+    public float maf = Float.NaN;        // g/s (PID 0110)
+    public float throttlePosition = 0f;  // % (PID 0111)
+    public float stft = 0f;              // % (PID 0106)
+    public float ltft = 0f;              // % (PID 0107)
+    public float lambda = Float.NaN;     // relación de equivalencia comandada (PID 0144)
+    public int fuelSystemStatus = -1;    // PID 0103 (2 = lazo cerrado, 4 = lazo abierto por conducción / corte)
+    public float fuelLevel = Float.NaN;  // % (PID 012F)
+
+    // Consumo de combustible
+    public float fuelRateLph = Float.NaN;   // L/h ya calibrado
+    public float instantEconomy = Float.NaN; // km/L (NaN si el carro está detenido)
+    public boolean fuelCut = false;          // corte de inyección en desaceleración
+    public String fuelSource = "";           // de dónde sale el cálculo
+    public double tripKm = 0;                // recorrido de esta conexión
+    public double tripFuelL = 0;             // litros de esta conexión (calibrados)
+    public double rawFuelSinceFillL = 0;     // litros SIN calibrar desde el último tanqueo lleno
+    public double kmSinceFill = 0;           // km desde el último tanqueo lleno
+
+    public float odometerKm = 0f;
+    public boolean odometerFromEcu = false;  // PID 01A6
     public boolean isConnected = false;
-    public boolean isSimulated = false;  // Simulation disabled
-    public String statusText = "DESCONECTADO";
-    public String gpsCoordinates = "25°02'44 N  121°28'17 W";
-    public int altitudeMeters = 870;
     public String lastUpdated = "--:--:--";
 
     public TelemetryData() {}
+
+    public TelemetryData snapshot() {
+        try {
+            return (TelemetryData) clone();
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
+    }
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marcador de posición: círculo azul con flecha de navegación -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp" android:height="40dp"
+    android:viewportWidth="40" android:viewportHeight="40">
+    <path android:fillColor="#552F7CF6" android:pathData="M1,20a19,19 0 1,1 38,0a19,19 0 1,1 -38,0z" />
+    <path android:fillColor="#FF2F7CF6" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.2"
+        android:pathData="M6,20a14,14 0 1,1 28,0a14,14 0 1,1 -28,0z" />
+    <group android:translateX="11" android:translateY="10.5" android:scaleX="0.75" android:scaleY="0.75">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M12,2L4.5,20.29l0.71,0.71L12,18l6.79,3 0.71,-0.71z" />
+    </group>
+</vector>

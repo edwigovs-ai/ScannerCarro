@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bandera a cuadros del destino; la punta del asta queda abajo a la izquierda -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="34dp" android:height="34dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFF1F3F6" android:pathData="M3,1.5h1.6v22H3z" />
+    <path android:fillColor="#FFF1F3F6" android:pathData="M4.6,2.5h15v10h-15z" />
+    <path android:fillColor="#FF111111"
+        android:pathData="M4.6,2.5h3.75v3.33h-3.75zM12.1,2.5h3.75v3.33h-3.75zM8.35,5.83h3.75v3.34h-3.75zM15.85,5.83h3.75v3.34h-3.75zM4.6,9.17h3.75v3.33h-3.75zM12.1,9.17h3.75v3.33h-3.75z" />
+    <path android:strokeColor="#FF111111" android:strokeWidth="0.6" android:pathData="M4.6,2.5h15v10h-15z" />
+</vector>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brújula: aguja roja al norte y la letra N -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp" android:height="40dp"
+    android:viewportWidth="40" android:viewportHeight="40">
+    <path android:fillColor="#FFE5393B" android:pathData="M20,4L24.5,19L15.5,19Z" />
+    <path android:fillColor="#FF5A6470" android:pathData="M20,19L22,19L20,21.5L18,19Z" />
+    <path android:strokeColor="#FFF1F3F6" android:strokeWidth="2" android:strokeLineJoin="round"
+        android:pathData="M16.5,34L16.5,24.5L23.5,34L23.5,24.5" />
+</vector>

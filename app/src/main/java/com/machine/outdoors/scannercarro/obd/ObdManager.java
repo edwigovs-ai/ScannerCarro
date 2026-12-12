@@ -1,465 +1,473 @@
 package com.machine.outdoors.scannercarro.obd;
 
 import android.annotation.SuppressLint;
-import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
-import android.bluetooth.BluetoothSocket;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import com.machine.outdoors.scannercarro.model.DiagnosticReport;
+import com.machine.outdoors.scannercarro.model.DtcCode;
 import com.machine.outdoors.scannercarro.model.TelemetryData;
+import com.machine.outdoors.scannercarro.model.VehicleInfo;
 
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
-import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Sesión OBD2 con un ELM327: inicializa el adaptador, detecta qué PIDs soporta la ECU,
+ * identifica el vehículo por su VIN y consulta en bucle solo los PIDs disponibles,
+ * calculando el consumo con {@link FuelModel}.
+ */
 public class ObdManager {
 
     private static final String TAG = "ObdManager";
-    // Standard Bluetooth Serial Port Profile (SPP) UUID
-    private static final UUID SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
 
     public interface ObdListener {
         void onConnectionStateChanged(String state, boolean isConnected);
+        void onVehicleIdentified(VehicleInfo info);
         void onTelemetryReceived(TelemetryData data);
         void onError(String message);
+        /** Resultado de un escaneo de diagnóstico (o tras borrar códigos). */
+        void onDiagnosticReport(DiagnosticReport report, String message);
     }
+
+    private enum Task { SCAN, CLEAR }
+
+    private interface LinkFactory {
+        ElmLink open() throws Exception;
+    }
+
+    // PIDs del modo 01
+    private static final int PID_FUEL_STATUS = 0x03, PID_LOAD = 0x04, PID_COOLANT = 0x05, PID_STFT = 0x06,
+            PID_LTFT = 0x07, PID_MAP = 0x0B, PID_RPM = 0x0C, PID_SPEED = 0x0D, PID_IAT = 0x0F, PID_MAF = 0x10,
+            PID_THROTTLE = 0x11, PID_OBD_STD = 0x1C, PID_FUEL_LEVEL = 0x2F, PID_LAMBDA = 0x44,
+            PID_AMBIENT = 0x46, PID_FUEL_TYPE = 0x51, PID_ETHANOL = 0x52, PID_OIL_TEMP = 0x5C,
+            PID_FUEL_RATE = 0x5E, PID_ODOMETER = 0xA6;
+
+    private static final Pattern PATTERN_VOLTAGE = Pattern.compile("(\\d{1,2}\\.\\d{1,2})\\s*V?");
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final TelemetryData telemetryData = new TelemetryData();
+    private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
     private ObdListener listener;
 
-    private BluetoothSocket socket;
-    private InputStream inputStream;
-    private OutputStream outputStream;
+    private volatile ElmLink link;
     private Thread workerThread;
     private volatile boolean isRunning = false;
 
-    private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
-    private long lastPollTime = 0;
-    private long tripStartTime = 0;
-
-    // Consumption & Range variables calibrated for Chevrolet Joy 2023 1.4L
-    private float avgEconomyKmPerL = 14.2f; // Baseline for Chevrolet Joy 1.4L (~14.2 km/L)
-    private static final float TANK_CAPACITY_LITERS = 54.0f; // Chevrolet Joy 2023 54 Liter tank
-    private static final float ENGINE_DISPLACEMENT_LITERS = 1.389f; // SPE/4 1.4L 8V engine (1,389 cc)
-    private static final float VOLUMETRIC_EFFICIENCY = 0.80f;
-
-    // Regex patterns for bulletproof PID response extraction
-    private static final Pattern PATTERN_RPM = Pattern.compile("41\\s*0C\\s*([0-9A-Fa-f]{2})\\s*([0-9A-Fa-f]{2})");
-    private static final Pattern PATTERN_SPEED = Pattern.compile("41\\s*0D\\s*([0-9A-Fa-f]{2})");
-    private static final Pattern PATTERN_COOLANT = Pattern.compile("41\\s*05\\s*([0-9A-Fa-f]{2})");
-    private static final Pattern PATTERN_THROTTLE = Pattern.compile("41\\s*11\\s*([0-9A-Fa-f]{2})");
-    private static final Pattern PATTERN_LOAD = Pattern.compile("41\\s*04\\s*([0-9A-Fa-f]{2})");
-    private static final Pattern PATTERN_MAP = Pattern.compile("41\\s*0B\\s*([0-9A-Fa-f]{2})");
-    private static final Pattern PATTERN_AMBIENT = Pattern.compile("41\\s*46\\s*([0-9A-Fa-f]{2})");
-    private static final Pattern PATTERN_OIL_TEMP = Pattern.compile("41\\s*5C\\s*([0-9A-Fa-f]{2})");
-    private static final Pattern PATTERN_FUEL_LEVEL = Pattern.compile("41\\s*2F\\s*([0-9A-Fa-f]{2})");
-    private static final Pattern PATTERN_VOLTAGE = Pattern.compile("(\\d{1,2}\\.\\d{1,2})\\s*V?");
+    private volatile FuelModel.Config fuelConfig = FuelModel.Config.gasoline(Double.NaN, 0.85, 1.0);
+    private volatile boolean fuelFromEcuType = false;
+    private PidSupport support = new PidSupport();
+    private final ConcurrentLinkedQueue<Task> tasks = new ConcurrentLinkedQueue<>();
 
     public void setListener(ObdListener listener) {
         this.listener = listener;
     }
 
     public void setInitialOdometer(float odometer) {
-        if (odometer > 0) {
-            this.telemetryData.odometerKm = odometer;
-        }
+        if (odometer > 0 && !telemetryData.odometerFromEcu) telemetryData.odometerKm = odometer;
+    }
+
+    /** Cilindrada, eficiencia volumétrica y factor de calibración del perfil del vehículo. */
+    public void setFuelConfig(FuelModel.Config config) {
+        FuelModel.Config current = fuelConfig;
+        // Conserva el combustible detectado en la ECU (PID 51/52)
+        this.fuelConfig = fuelFromEcuType ? config.withFuel(current.stoichAfr, current.densityGPerL) : config;
+    }
+
+    /** Restaura los acumulados desde el último tanqueo lleno (persistidos por la app). */
+    public synchronized void restoreFuelState(double rawFuelSinceFillL, double kmSinceFill) {
+        telemetryData.rawFuelSinceFillL = rawFuelSinceFillL;
+        telemetryData.kmSinceFill = kmSinceFill;
     }
 
     @SuppressLint("MissingPermission")
     public void connect(BluetoothDevice device) {
+        String name = device.getName() != null ? device.getName() : device.getAddress();
+        start(() -> new BluetoothElmLink(device), name);
+    }
+
+    /** Modo demostración: mismo flujo que un carro real contra un ELM327 emulado. */
+    public void connectEmulated() {
+        start(EmulatedElmLink::new, "vehículo de demostración");
+    }
+
+    private void start(LinkFactory factory, String name) {
         disconnect();
-
-        if (listener != null) {
-            listener.onConnectionStateChanged("Conectando a " + device.getName() + "…", false);
-        }
-
+        notifyState("Conectando a " + name + "…", false);
+        resetSession();
+        isRunning = true;
         workerThread = new Thread(() -> {
             try {
-                BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-                if (adapter != null) {
-                    adapter.cancelDiscovery();
-                }
-
-                socket = device.createRfcommSocketToServiceRecord(SPP_UUID);
-                socket.connect();
-                inputStream = socket.getInputStream();
-                outputStream = socket.getOutputStream();
-
-                isRunning = true;
-                tripStartTime = System.currentTimeMillis();
-                lastPollTime = System.currentTimeMillis();
-
-                notifyState("Conectado a " + device.getName(), true);
-
-                // Initialize ELM327
+                link = factory.open();
+                notifyState("Conectado a " + name, true);
                 initElm327();
-
-                // Telemetry polling loop
+                detectSupportedPids();
+                identifyVehicle();
                 pollTelemetryLoop();
-
             } catch (Exception e) {
-                Log.e(TAG, "Connection failed: " + e.getMessage(), e);
-                notifyError("Error al conectar con OBD2: " + e.getMessage());
-                disconnect();
+                if (isRunning) {
+                    Log.e(TAG, "Fallo de conexión: " + e.getMessage(), e);
+                    notifyError("Error al conectar con OBD2: " + e.getMessage());
+                    disconnect();
+                }
             }
-        });
+        }, "obd-worker");
         workerThread.start();
     }
 
+    /** Datos propios de cada conexión (otro carro puede tener otros sensores). */
+    private synchronized void resetSession() {
+        TelemetryData d = telemetryData;
+        d.tripKm = 0;
+        d.tripFuelL = 0;
+        d.odometerFromEcu = false;
+        d.oilTempEstimated = false;
+        d.ambientTemp = Float.NaN;
+        d.intakeTemp = Float.NaN;
+        d.maf = Float.NaN;
+        d.lambda = Float.NaN;
+        d.fuelLevel = Float.NaN;
+        d.fuelSystemStatus = -1;
+        d.fuelSource = "";
+        fuelFromEcuType = false;
+        fuelConfig = fuelConfig.withFuel(14.7, 745.0);
+    }
+
     public void disconnect() {
+        tasks.clear();
+        boolean wasActive = isRunning || link != null;
         isRunning = false;
         if (workerThread != null) {
             workerThread.interrupt();
             workerThread = null;
         }
-        try {
-            if (inputStream != null) inputStream.close();
-            if (outputStream != null) outputStream.close();
-            if (socket != null) socket.close();
-        } catch (Exception ignored) {}
-
-        socket = null;
-        inputStream = null;
-        outputStream = null;
-
+        ElmLink l = link;
+        link = null;
+        if (l != null) l.close();
         telemetryData.isConnected = false;
-        telemetryData.statusText = "DESCONECTADO";
-        notifyState("Desconectado", false);
+        if (wasActive) notifyState("Desconectado", false);
+    }
+
+    /** Lee luz Check Engine, monitores y códigos (confirmados, pendientes y permanentes). */
+    public boolean requestDiagnosticScan() {
+        if (!isConnected()) return false;
+        tasks.add(Task.SCAN);
+        return true;
+    }
+
+    /** Modo 04: borra los códigos y apaga la luz Check Engine (reinicia los monitores). */
+    public boolean requestClearCodes() {
+        if (!isConnected()) return false;
+        tasks.add(Task.CLEAR);
+        return true;
     }
 
     public boolean isConnected() {
-        return socket != null && socket.isConnected() && isRunning;
+        return isRunning && link != null;
+    }
+
+    private String send(String cmd, int timeoutMs) throws Exception {
+        ElmLink l = link;
+        if (l == null) throw new java.io.IOException("Sin conexión");
+        return l.exchange(cmd, timeoutMs);
     }
 
     private void initElm327() throws Exception {
-        sendCommand("ATZ\r", 1200);   // Reset ELM327
-        sendCommand("ATE0\r", 400);    // Echo off
-        sendCommand("ATL0\r", 400);    // Linefeeds off
-        sendCommand("ATS0\r", 400);    // Spaces off
-        sendCommand("ATSP0\r", 600);   // Auto protocol detect
-        sendCommand("0100\r", 600);    // Initialize mode 01
+        send("ATZ", 1500);   // reinicio
+        send("ATE0", 500);   // sin eco
+        send("ATL0", 500);   // sin saltos de línea extra
+        send("ATS0", 500);   // sin espacios
+        send("ATH0", 500);   // sin cabeceras
+        send("ATAT1", 500);  // tiempos adaptativos
+        send("ATSP0", 800);  // protocolo automático
     }
 
-    private void pollTelemetryLoop() {
+    private void detectSupportedPids() throws Exception {
+        support = new PidSupport();
+        // La primera consulta puede tardar mientras el ELM busca el protocolo ("SEARCHING...")
+        for (int base = 0x00; base <= 0xA0; base += 0x20) {
+            String resp = send(String.format("01%02X", base), base == 0 ? 6000 : 1500);
+            if (!support.addResponse(base, resp) || !support.hasNextTable(base)) break;
+        }
+        Log.i(TAG, "PIDs soportados: " + support.count() + (support.isDetected() ? "" : " (detección fallida)"));
+    }
+
+    private void identifyVehicle() throws Exception {
+        VehicleInfo info = new VehicleInfo();
+        info.supportedPids = support.count();
+        info.vin = VinDecoder.parseVinResponse(send("0902", 3000));
+        if (info.hasVin()) {
+            String[] m = VinDecoder.manufacturer(info.vin);
+            info.manufacturer = m[0];
+            info.country = m[1];
+            info.modelYear = VinDecoder.modelYear(info.vin, Calendar.getInstance().get(Calendar.YEAR));
+        }
+        if (support.isDetected() && support.has(PID_OBD_STD)) {
+            info.obdStandard = obdStandardName(byteA(send("011C", 400), PID_OBD_STD));
+        }
+        if (support.isDetected() && support.has(PID_FUEL_TYPE)) {
+            int type = byteA(send("0151", 400), PID_FUEL_TYPE);
+            info.fuelType = fuelTypeName(type);
+            applyFuelType(type);
+        }
+        mainHandler.post(() -> {
+            if (listener != null) listener.onVehicleIdentified(info);
+        });
+    }
+
+    /** Ajusta la estequiometría según el combustible reportado por la ECU. */
+    private void applyFuelType(int type) throws Exception {
+        double ethanol = Double.NaN;
+        if (support.has(PID_ETHANOL)) {
+            int a = byteA(send("0152", 400), PID_ETHANOL);
+            if (a >= 0) ethanol = a / 255.0;
+        }
+        double[] fuel;
+        switch (type) {
+            case 3: fuel = new double[]{9.0, 789}; break;        // etanol
+            case 4: fuel = new double[]{14.5, 832}; break;       // diésel
+            case 1: case 9: case 0x10:                            // gasolina / bi-combustible / flex
+                fuel = Double.isNaN(ethanol) ? new double[]{14.7, 745} : FuelModel.ethanolBlend(ethanol);
+                break;
+            default: return;
+        }
+        fuelFromEcuType = true;
+        fuelConfig = fuelConfig.withFuel(fuel[0], fuel[1]);
+    }
+
+    private void pollTelemetryLoop() throws Exception {
         int cycle = 0;
+        long lastPoll = System.currentTimeMillis();
+        boolean detected = support.isDetected();
+        boolean useFuelRate = detected && support.has(PID_FUEL_RATE);
+        boolean useMaf = !useFuelRate && detected && support.has(PID_MAF);
+        boolean useMap = !useFuelRate && !useMaf && support.has(PID_MAP);
+        TelemetryData d = telemetryData;
+        FuelModel.Sample s = new FuelModel.Sample();
 
         while (isRunning && !Thread.currentThread().isInterrupted()) {
-            try {
-                long now = System.currentTimeMillis();
-                float dtSeconds = Math.max(0.05f, (now - lastPollTime) / 1000f);
-                lastPollTime = now;
+            Task task;
+            while ((task = tasks.poll()) != null) runTask(task);
 
-                // 1. Engine RPM (PID 010C) - Critical Priority
-                String rpmResp = sendCommand("010C\r", 300);
-                parseRpm(rpmResp);
+            // --- Rápidos: cada ciclo
+            if (support.has(PID_RPM)) d.rpm = twoBytes(send("010C", 300), PID_RPM, d.rpm * 4f) / 4f;
+            if (support.has(PID_SPEED)) d.speed = byteA(send("010D", 300), PID_SPEED, d.speed);
+            if (support.has(PID_THROTTLE)) d.throttlePosition = byteA(send("0111", 300), PID_THROTTLE, d.throttlePosition * 2.55f) * 100f / 255f;
+            if (support.has(PID_LOAD)) d.engineLoad = byteA(send("0104", 300), PID_LOAD, d.engineLoad * 2.55f) * 100f / 255f;
+            if (useFuelRate) d.fuelRateLph = twoBytes(send("015E", 300), PID_FUEL_RATE, Float.NaN) / 20f;
+            if (useMaf) d.maf = twoBytes(send("0110", 300), PID_MAF, Float.NaN) / 100f;
+            if (support.has(PID_MAP)) d.manifoldPressure = byteA(send("010B", 300), PID_MAP, d.manifoldPressure);
+            if (detected && support.has(PID_FUEL_STATUS)) d.fuelSystemStatus = (int) byteA(send("0103", 300), PID_FUEL_STATUS, d.fuelSystemStatus);
 
-                // 2. Speed (PID 010D) - Critical Priority
-                String speedResp = sendCommand("010D\r", 300);
-                parseSpeed(speedResp);
-
-                // 3. Throttle Position TPS (PID 0111) - Critical Priority
-                String throttleResp = sendCommand("0111\r", 300);
-                parseThrottle(throttleResp);
-
-                // 4. Engine Load (PID 0104)
-                String loadResp = sendCommand("0104\r", 300);
-                parseEngineLoad(loadResp);
-
-                // 5. Coolant Temperature (PID 0105)
-                String coolantResp = sendCommand("0105\r", 300);
-                parseCoolant(coolantResp);
-
-                // 6. Manifold Absolute Pressure MAP (PID 010B)
-                String mapResp = sendCommand("010B\r", 300);
-                parseMap(mapResp);
-
-                cycle++;
-
-                // Slower PIDs queried every 3rd cycle to maintain fast gauge needle response
-                if (cycle % 3 == 0) {
-                    // 7. Battery Voltage (ATRV)
-                    String voltResp = sendCommand("ATRV\r", 300);
-                    parseVoltage(voltResp);
-
-                    // 8. Ambient Air Temperature (PID 0146)
-                    String ambResp = sendCommand("0146\r", 300);
-                    parseAmbientTemp(ambResp);
-
-                    // 9. Engine Oil Temperature (PID 015C)
-                    String oilResp = sendCommand("015C\r", 300);
-                    parseOilTemp(oilResp);
-
-                    // 10. Fuel Tank Level (PID 012F)
-                    String fuelResp = sendCommand("012F\r", 300);
-                    parseFuelLevel(fuelResp);
+            // --- Lentos: cada 4 ciclos
+            if (cycle % 4 == 0) {
+                if (support.has(PID_COOLANT)) d.coolantTemp = byteA(send("0105", 300), PID_COOLANT, d.coolantTemp + 40) - 40;
+                if (support.has(PID_IAT)) d.intakeTemp = byteA(send("010F", 300), PID_IAT, d.intakeTemp + 40) - 40;
+                if (support.has(PID_STFT)) d.stft = trim(send("0106", 300), PID_STFT, d.stft);
+                if (support.has(PID_LTFT)) d.ltft = trim(send("0107", 300), PID_LTFT, d.ltft);
+                if (detected && support.has(PID_LAMBDA)) d.lambda = twoBytes(send("0144", 300), PID_LAMBDA, Float.NaN) * 2f / 65536f;
+                parseVoltage(send("ATRV", 300));
+            }
+            // --- Muy lentos: cada 12 ciclos
+            if (cycle % 12 == 0) {
+                if (support.has(PID_AMBIENT)) d.ambientTemp = byteA(send("0146", 300), PID_AMBIENT, d.ambientTemp + 40) - 40;
+                if (support.has(PID_FUEL_LEVEL)) d.fuelLevel = byteA(send("012F", 300), PID_FUEL_LEVEL, d.fuelLevel * 2.55f) * 100f / 255f;
+                if (detected && support.has(PID_OIL_TEMP)) {
+                    d.oilTemp = byteA(send("015C", 300), PID_OIL_TEMP, d.oilTemp + 40) - 40;
+                    d.oilTempEstimated = false;
                 }
-
-                // Calculate Engine Oil Temperature if ECU lacks physical sensor
-                deriveOilTempIfNeeded();
-
-                // Calculate Fuel Economy (km/L) and Remaining Range (km)
-                calculateEconomyAndRange();
-
-                // Increment odometer based on vehicle speed
-                if (telemetryData.speed > 0 && dtSeconds > 0 && dtSeconds < 10) {
-                    float distKm = (telemetryData.speed / 3600f) * dtSeconds;
-                    telemetryData.tripKm += distKm;
-                    telemetryData.odometerKm += distKm;
-                }
-
-                // Elapsed Trip Time
-                long elapsedSeconds = (now - tripStartTime) / 1000;
-                long hours = elapsedSeconds / 3600;
-                long minutes = (elapsedSeconds % 3600) / 60;
-                telemetryData.tripTime = String.format(Locale.US, "%02d:%02d h", hours, minutes);
-
-                telemetryData.isConnected = true;
-                telemetryData.isSimulated = false;
-                telemetryData.statusText = "OBD2 EN VIVO";
-                telemetryData.lastUpdated = timeFormat.format(new Date());
-
-                // Calculate estimated manual gear
-                calculateGear();
-
-                mainHandler.post(() -> {
-                    if (listener != null) {
-                        listener.onTelemetryReceived(telemetryData);
+                if (detected && support.has(PID_ODOMETER)) {
+                    float odo = fourBytes(send("01A6", 400), PID_ODOMETER) / 10f;
+                    if (odo > 0) {
+                        d.odometerKm = odo;
+                        d.odometerFromEcu = true;
                     }
+                }
+            }
+            estimateOilTempIfMissing(d);
+
+            long now = System.currentTimeMillis();
+            double dt = Math.min(5.0, Math.max(0.01, (now - lastPoll) / 1000.0));
+            lastPoll = now;
+
+            // --- Consumo
+            s.rpm = d.rpm;
+            s.speedKmh = d.speed;
+            s.mapKpa = useMap ? d.manifoldPressure : Double.NaN;
+            s.iatC = d.intakeTemp;
+            s.mafGps = useMaf ? d.maf : Double.NaN;
+            s.ecuFuelRateLph = useFuelRate ? d.fuelRateLph : Double.NaN;
+            s.lambda = d.lambda;
+            s.stft = d.stft;
+            s.ltft = d.ltft;
+            s.engineLoad = d.engineLoad;
+            s.fuelSystemStatus = d.fuelSystemStatus;
+            FuelModel.Result r = FuelModel.compute(s, fuelConfig);
+            double km = d.speed * dt / 3600.0;
+
+            synchronized (this) {
+                d.fuelSource = r.source.label;
+                d.fuelCut = r.fuelCut;
+                if (Double.isNaN(r.lph)) {
+                    d.fuelRateLph = Float.NaN;
+                    d.instantEconomy = Float.NaN;
+                } else {
+                    d.fuelRateLph = (float) r.lph;
+                    d.instantEconomy = d.speed > 3 ? (float) Math.min(99.9, d.speed / Math.max(0.001, r.lph)) : Float.NaN;
+                    d.tripFuelL += r.lph * dt / 3600.0;
+                    d.rawFuelSinceFillL += r.rawLph * dt / 3600.0;
+                }
+                d.tripKm += km;
+                d.kmSinceFill += km;
+                if (!d.odometerFromEcu) d.odometerKm += (float) km;
+
+                d.isConnected = true;
+                d.lastUpdated = timeFormat.format(new Date());
+                TelemetryData snap = d.snapshot();
+                mainHandler.post(() -> {
+                    if (listener != null && isRunning) listener.onTelemetryReceived(snap);
                 });
-
-                Thread.sleep(30);
-
-            } catch (Exception e) {
-                if (isRunning) {
-                    Log.e(TAG, "Error in polling loop: " + e.getMessage());
-                }
-                break;
             }
+            cycle++;
+            Thread.sleep(20);
         }
     }
 
-    /**
-     * Bulletproof ELM327 command exchange:
-     * Drains leftover bytes, sends command, and reads until prompt '>' is received or timeout.
-     */
-    private synchronized String sendCommand(String cmd, int timeoutMs) throws Exception {
-        if (outputStream == null || inputStream == null) return "";
-
-        // Drain any unread leftover bytes to avoid stream desynchronization!
-        while (inputStream.available() > 0) {
-            inputStream.read();
+    private void runTask(Task task) throws Exception {
+        String message = null;
+        if (task == Task.CLEAR) {
+            String resp = send("04", 5000).replaceAll("\\s", "").toUpperCase(Locale.US);
+            message = resp.contains("44")
+                    ? "Códigos borrados. La luz Check Engine se apaga y los monitores quedan incompletos hasta completar ciclos de manejo."
+                    : "La ECU no confirmó el borrado (respuesta: " + (resp.isEmpty() ? "sin respuesta" : resp)
+                    + "). Intente con el motor apagado y el contacto en ON.";
         }
+        DiagnosticReport report = scanDiagnostics();
+        String msg = message;
+        mainHandler.post(() -> {
+            if (listener != null) listener.onDiagnosticReport(report, msg);
+        });
+    }
 
-        outputStream.write(cmd.getBytes());
-        outputStream.flush();
-
-        StringBuilder sb = new StringBuilder();
-        long deadline = System.currentTimeMillis() + timeoutMs;
-
-        while (System.currentTimeMillis() < deadline) {
-            if (inputStream.available() > 0) {
-                int c = inputStream.read();
-                if (c == -1) break;
-                char ch = (char) c;
-                if (ch == '>') {
-                    // ELM327 command completed prompt received
-                    break;
-                }
-                sb.append(ch);
-            } else {
-                Thread.sleep(10);
-            }
+    private DiagnosticReport scanDiagnostics() throws Exception {
+        DiagnosticReport report;
+        Matcher m = match(send("0101", 1500), 0x01, 4);
+        if (m != null) {
+            String h = m.group(1);
+            report = DiagnosticReport.fromStatus(Integer.parseInt(h.substring(0, 2), 16), Integer.parseInt(h.substring(2, 4), 16),
+                    Integer.parseInt(h.substring(4, 6), 16), Integer.parseInt(h.substring(6, 8), 16));
+        } else {
+            report = new DiagnosticReport();
         }
-        return sb.toString().trim();
+        addCodes(report, send("03", 3000), 0x43, DtcCode.CONFIRMED);
+        addCodes(report, send("07", 3000), 0x47, DtcCode.PENDING);
+        addCodes(report, send("0A", 3000), 0x4A, DtcCode.PERMANENT);
+        report.timestamp = System.currentTimeMillis();
+        return report;
     }
 
-    private void parseRpm(String raw) {
-        try {
-            Matcher m = PATTERN_RPM.matcher(raw);
-            if (m.find()) {
-                int a = Integer.parseInt(m.group(1), 16);
-                int b = Integer.parseInt(m.group(2), 16);
-                telemetryData.rpm = ((a * 256f) + b) / 4f;
-            }
-        } catch (Exception ignored) {}
+    private static void addCodes(DiagnosticReport report, String raw, int mode, String type) {
+        for (String code : DtcParser.parse(raw, mode)) report.codes.add(DtcDatabase.lookup(code, type));
     }
 
-    private void parseSpeed(String raw) {
-        try {
-            Matcher m = PATTERN_SPEED.matcher(raw);
-            if (m.find()) {
-                int a = Integer.parseInt(m.group(1), 16);
-                telemetryData.speed = a;
-            }
-        } catch (Exception ignored) {}
-    }
-
-    private void parseCoolant(String raw) {
-        try {
-            Matcher m = PATTERN_COOLANT.matcher(raw);
-            if (m.find()) {
-                int a = Integer.parseInt(m.group(1), 16);
-                telemetryData.coolantTemp = a - 40; // A - 40 (°C)
-            }
-        } catch (Exception ignored) {}
-    }
-
-    private void parseAmbientTemp(String raw) {
-        try {
-            Matcher m = PATTERN_AMBIENT.matcher(raw);
-            if (m.find()) {
-                int a = Integer.parseInt(m.group(1), 16);
-                telemetryData.ambientTemp = a - 40; // A - 40 (°C)
-            }
-        } catch (Exception ignored) {}
-    }
-
-    private void parseOilTemp(String raw) {
-        try {
-            Matcher m = PATTERN_OIL_TEMP.matcher(raw);
-            if (m.find()) {
-                int a = Integer.parseInt(m.group(1), 16);
-                telemetryData.oilTemp = a - 40; // A - 40 (°C)
-            }
-        } catch (Exception ignored) {}
-    }
-
-    private void deriveOilTempIfNeeded() {
-        // If ECU doesn't broadcast PID 015C (oil temp sensor), calibrate based on coolant & load
-        if (telemetryData.oilTemp <= 0 && telemetryData.coolantTemp > 0) {
-            float baseOil = (telemetryData.coolantTemp > 45)
-                    ? (telemetryData.coolantTemp * 0.96f + (telemetryData.engineLoad * 0.08f))
-                    : telemetryData.coolantTemp;
-            telemetryData.oilTemp = Math.round(baseOil);
+    /** Si la ECU no tiene sensor de aceite: estimación, marcada como tal (no es una lectura). */
+    private void estimateOilTempIfMissing(TelemetryData d) {
+        if (support.isDetected() && support.has(PID_OIL_TEMP)) return;
+        if (d.coolantTemp > 0) {
+            d.oilTemp = d.coolantTemp > 45 ? Math.round(d.coolantTemp * 0.96f + d.engineLoad * 0.08f) : d.coolantTemp;
+            d.oilTempEstimated = true;
         }
     }
 
-    private void parseThrottle(String raw) {
-        try {
-            Matcher m = PATTERN_THROTTLE.matcher(raw);
-            if (m.find()) {
-                int a = Integer.parseInt(m.group(1), 16);
-                telemetryData.throttlePosition = Math.round((a * 100f) / 255f);
-            }
-        } catch (Exception ignored) {}
+    // ------------------------------------------------------------------ Decodificación
+
+    private static Matcher match(String raw, int pid, int bytes) {
+        String clean = raw == null ? "" : raw.replaceAll("\\s", "").toUpperCase(Locale.US);
+        Matcher m = Pattern.compile(String.format("41%02X([0-9A-F]{%d})", pid, bytes * 2)).matcher(clean);
+        return m.find() ? m : null;
     }
 
-    private void parseEngineLoad(String raw) {
-        try {
-            Matcher m = PATTERN_LOAD.matcher(raw);
-            if (m.find()) {
-                int a = Integer.parseInt(m.group(1), 16);
-                telemetryData.engineLoad = Math.round((a * 100f) / 255f);
-            }
-        } catch (Exception ignored) {}
+    private static int byteA(String raw, int pid) {
+        Matcher m = match(raw, pid, 1);
+        return m == null ? -1 : Integer.parseInt(m.group(1), 16);
     }
 
-    private void parseMap(String raw) {
-        try {
-            Matcher m = PATTERN_MAP.matcher(raw);
-            if (m.find()) {
-                int a = Integer.parseInt(m.group(1), 16);
-                telemetryData.manifoldPressure = a; // kPa
-            }
-        } catch (Exception ignored) {}
+    /** Primer byte de datos, o el valor previo (en unidades crudas) si no hubo respuesta. */
+    private static float byteA(String raw, int pid, float previousRaw) {
+        int a = byteA(raw, pid);
+        return a < 0 ? previousRaw : a;
     }
 
-    private void parseFuelLevel(String raw) {
-        try {
-            Matcher m = PATTERN_FUEL_LEVEL.matcher(raw);
-            if (m.find()) {
-                int a = Integer.parseInt(m.group(1), 16);
-                float level = (a * 100f) / 255f;
-                telemetryData.fuelLevel = Math.max(0f, Math.min(100f, Math.round(level)));
-            }
-        } catch (Exception ignored) {}
+    private static float twoBytes(String raw, int pid, float previousRaw) {
+        Matcher m = match(raw, pid, 2);
+        return m == null ? previousRaw : Integer.parseInt(m.group(1), 16);
+    }
+
+    private static float fourBytes(String raw, int pid) {
+        Matcher m = match(raw, pid, 4);
+        return m == null ? -1 : (float) Long.parseLong(m.group(1), 16);
+    }
+
+    private static float trim(String raw, int pid, float previous) {
+        int a = byteA(raw, pid);
+        return a < 0 ? previous : (a - 128) * 100f / 128f;
     }
 
     private void parseVoltage(String raw) {
-        try {
-            Matcher m = PATTERN_VOLTAGE.matcher(raw);
-            if (m.find()) {
-                float v = Float.parseFloat(m.group(1));
-                // Sanity check: car battery voltage is between 9.0V and 16.5V
-                if (v >= 9.0f && v <= 16.5f) {
-                    telemetryData.batteryVoltage = v;
-                }
-            }
-        } catch (Exception ignored) {}
-    }
-
-    /**
-     * Calculates real dynamic fuel consumption (km/L) and remaining vehicle range (km)
-     * using Chevrolet Joy 2023 1.4L speed-density physics: Air Mass Flow -> Fuel Flow (L/h) -> km/L.
-     */
-    private void calculateEconomyAndRange() {
-        if (telemetryData.rpm > 300) {
-            float map = Math.max(25f, telemetryData.manifoldPressure > 0 ? telemetryData.manifoldPressure : 35f);
-            // Speed density air flow calculation for 1.4L engine (Displacement: 1.389L, VE: 0.80)
-            float airMassFlowGps = (telemetryData.rpm * map * ENGINE_DISPLACEMENT_LITERS * VOLUMETRIC_EFFICIENCY) / (120f * 28.7f);
-            // Fuel Flow in Liters/Hour: stoichiometric 14.7 air-fuel ratio, gasoline density ~745 g/L
-            float fuelFlowLph = (airMassFlowGps * 3600f) / (14.7f * 745f);
-
-            if (telemetryData.speed > 2.0f) {
-                float instEcon = telemetryData.speed / Math.max(0.4f, fuelFlowLph);
-                telemetryData.instantEconomy = Math.max(2.0f, Math.min(32.0f, instEcon));
-                // Update smoothed average consumption
-                avgEconomyKmPerL = (avgEconomyKmPerL * 0.96f) + (telemetryData.instantEconomy * 0.04f);
-            } else {
-                telemetryData.instantEconomy = 0.0f; // Idling
-            }
-        } else {
-            telemetryData.instantEconomy = 0.0f;
+        Matcher m = PATTERN_VOLTAGE.matcher(raw == null ? "" : raw);
+        if (m.find()) {
+            float v = Float.parseFloat(m.group(1));
+            if (v >= 9.0f && v <= 16.5f) telemetryData.batteryVoltage = v;
         }
-
-        // Remaining Range (km) for Chevrolet Joy 54L tank:
-        float currentFuelPct = telemetryData.fuelLevel > 0 ? telemetryData.fuelLevel : 45f;
-        float remainingLiters = (currentFuelPct / 100f) * TANK_CAPACITY_LITERS;
-
-        float effectiveEcon = Math.max(7.0f, Math.min(20.0f, avgEconomyKmPerL));
-        telemetryData.totalRangeKm = Math.round(remainingLiters * effectiveEcon);
-        telemetryData.safeRangeKm = Math.round(telemetryData.totalRangeKm * 0.88f);
     }
 
-    private void calculateGear() {
-        if (telemetryData.speed < 2) {
-            telemetryData.currentGear = "N";
-            return;
+    private static String obdStandardName(int code) {
+        switch (code) {
+            case 1: return "OBD-II (CARB)";
+            case 2: return "OBD (EPA)";
+            case 3: return "OBD y OBD-II";
+            case 6: return "EOBD (Europa)";
+            case 7: return "EOBD y OBD-II";
+            case 9: return "EOBD, OBD y OBD-II";
+            case 11: return "JOBD (Japón)";
+            case 33: return "OBDBr (Brasil)";
+            default: return code < 0 ? "" : "Norma OBD " + code;
         }
-        float ratio = telemetryData.rpm / Math.max(1f, telemetryData.speed);
-        // Chevrolet Joy 5-speed manual ratios
-        if (ratio > 82) telemetryData.currentGear = "1ª";
-        else if (ratio > 54) telemetryData.currentGear = "2ª";
-        else if (ratio > 37) telemetryData.currentGear = "3ª";
-        else if (ratio > 27) telemetryData.currentGear = "4ª";
-        else telemetryData.currentGear = "5ª";
     }
+
+    private static String fuelTypeName(int code) {
+        switch (code) {
+            case 1: return "Gasolina";
+            case 2: return "Metanol";
+            case 3: return "Etanol";
+            case 4: return "Diésel";
+            case 5: return "GLP";
+            case 6: return "GNV";
+            case 8: return "Eléctrico";
+            case 9: return "Bi-combustible gasolina";
+            case 0x10: return "Flex";
+            default: return "";
+        }
+    }
+
+    // ------------------------------------------------------------------ Notificaciones
 
     private void notifyState(String state, boolean isConnected) {
         mainHandler.post(() -> {
-            if (listener != null) {
-                listener.onConnectionStateChanged(state, isConnected);
-            }
+            if (listener != null) listener.onConnectionStateChanged(state, isConnected);
         });
     }
 
-    private void notifyError(String msg) {
+    private void notifyError(String message) {
         mainHandler.post(() -> {
-            if (listener != null) {
-                listener.onError(msg);
-            }
+            if (listener != null) listener.onError(message);
         });
-    }
-
-    public TelemetryData getTelemetryData() {
-        return telemetryData;
     }
 }

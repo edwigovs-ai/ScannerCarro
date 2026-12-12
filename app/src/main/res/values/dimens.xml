@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Controles flotantes del mapa -->
+    <dimen name="map_btn">42dp</dimen>
+    <dimen name="map_gap">10dp</dimen>
+</resources>
