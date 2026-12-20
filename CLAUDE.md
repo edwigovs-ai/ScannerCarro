@@ -62,7 +62,7 @@ En el PC original, Avast Web/Mail Shield intercepta HTTPS y Java no confía en s
 
 ### `obd/` — comunicación con el carro
 - `ElmLink` (interfaz) y sus implementaciones:
-  - `BluetoothElmLink`: socket SPP real;
+  - `BluetoothElmLink`: socket SPP real. Prueba en orden SPP seguro, SPP inseguro y RFCOMM canal 1 por reflexión, porque las radios Android de carro y los ELM327 clonados suelen rechazar el SPP seguro;
   - `EmulatedElmLink`: carro de demostración, que pasa por el mismo código que uno real.
 - `ObdManager`: hilo de lectura.
   - **Arranque:** inicializa el ELM327 (ATZ/ATE0/ATL0/ATS0/ATH0/ATAT1/ATSP0) → detecta los PIDs soportados (`PidSupport`) → lee el VIN (`VinDecoder`, modo 09 02) → ciclo de lectura por niveles.
@@ -102,6 +102,8 @@ En el PC original, Avast Web/Mail Shield intercepta HTTPS y Java no confía en s
   - **Estado que sobrevive a la rotación:** destino guardado en prefs, ruta, historial de altitud, seguimiento y rumbo arriba.
   - **Ciclo de vida del mapa:** `bind()` / `detach()`. `MapPage.configure()` debe llamarse antes de crear el MapView.
 - `DiagPage`: controlador de la pestaña Diagnóstico.
+- `BluetoothSetup`: elegir el lector, buscar y emparejar desde la app (la radio del carro solo empareja teléfonos en su menú) y el informe de Ajustes → Diagnóstico de Bluetooth. Ese informe incluye el registro `obd/BtLog`: intentos de socket, respuesta a ATZ/0100 y VIN.
+- **Errores de conexión:** si falla una conexión pedida por el usuario, se muestra un diálogo con causas y los botones Reintentar y Diagnóstico. La conexión automática al abrir la app falla en silencio.
 - `DashWidgets`: enlaza las tarjetas `item_metric_card` / `item_info_cell` y define los colores verde, ámbar y rojo.
 
 ### `view/` — vistas propias

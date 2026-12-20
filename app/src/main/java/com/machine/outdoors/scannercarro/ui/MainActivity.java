@@ -39,6 +39,7 @@ import com.machine.outdoors.scannercarro.model.DiagnosticReport;
 import com.machine.outdoors.scannercarro.model.TelemetryData;
 import com.machine.outdoors.scannercarro.model.VehicleInfo;
 import com.machine.outdoors.scannercarro.model.VehicleProfile;
+import com.machine.outdoors.scannercarro.obd.BtLog;
 import com.machine.outdoors.scannercarro.obd.EmulatedElmLink;
 import com.machine.outdoors.scannercarro.obd.ObdManager;
 import com.machine.outdoors.scannercarro.view.CircularGaugeView;
@@ -53,7 +54,6 @@ public class MainActivity extends AppCompatActivity {
     /** Arranca en modo demostración: adb shell am start -n ... --ez demo true */
     public static final String EXTRA_DEMO = "demo";
 
-    private static final int REQ_BLUETOOTH_PERMS = 101;
     private static final int REQ_LOCATION_PERMS = 102;
     private static final String PREFS_NAME = "MachineScannerPrefs";
     private static final String KEY_ODOMETER = "odometer_km";
@@ -82,6 +82,7 @@ public class MainActivity extends AppCompatActivity {
     private Page page = Page.DASH;
     private MapPage mapPage;
     private DiagPage diagPage;
+    private BluetoothSetup btSetup;
 
     // Estado
     private ObdManager obdManager;
@@ -90,6 +91,12 @@ public class MainActivity extends AppCompatActivity {
     private VehicleProfile profile;
     private LinkState linkState = LinkState.DISCONNECTED;
     private boolean demoActive = false;
+    /** Intento automático al abrir la app: si falla no se interrumpe con un diálogo. */
+    private boolean silentAttempt = false;
+    /** La conexión actual ya entregó datos (los errores posteriores son desconexiones). */
+    private boolean sessionHadData = false;
+    private AlertDialog errorDialog;
+    private long lastAutoAttemptMs;
     private boolean odometerKnown;
     private float engineHours;
     private long lastTelemetryMs;
@@ -124,6 +131,7 @@ public class MainActivity extends AppCompatActivity {
         setupObd();
         mapPage = new MapPage(this, prefs);
         diagPage = new DiagPage(this, obdManager);
+        btSetup = new BluetoothSetup(this, this::connectTo);
         initViews();
         requestLocation();
 
@@ -284,11 +292,13 @@ public class MainActivity extends AppCompatActivity {
                     setLinkState(demoActive ? LinkState.DEMO : LinkState.CONNECTED);
                     if (!demoActive) Toast.makeText(MainActivity.this, "Conectado al escáner OBD2", Toast.LENGTH_SHORT).show();
                 } else if (connecting) {
+                    sessionHadData = false;
                     setLinkState(LinkState.CONNECTING);
                 } else {
                     // demoActive solo lo apaga stopDemo(): este aviso puede llegar al cambiar de conexión
                     persistState();
-                    setLinkState(LinkState.DISCONNECTED);
+                    // Tras un error se deja visible "REINTENTAR" en lugar de "DESCONECTADO"
+                    setLinkState(linkState == LinkState.ERROR ? LinkState.ERROR : LinkState.DISCONNECTED);
                 }
                 diagPage.onConnectionChanged(isConnected);
             }
@@ -305,12 +315,20 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onTelemetryReceived(TelemetryData data) {
+                sessionHadData = true;
                 onTelemetry(data);
             }
 
             @Override
             public void onError(String message) {
-                Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                if (!sessionHadData && !silentAttempt && !demoActive) {
+                    showConnectError(message);
+                } else if (!sessionHadData && silentAttempt) {
+                    Toast.makeText(MainActivity.this, "No se pudo conectar solo con el lector. "
+                            + "Toque el ícono de Bluetooth para ver el motivo.", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                }
                 setLinkState(LinkState.ERROR);
             }
         });
@@ -374,20 +392,67 @@ public class MainActivity extends AppCompatActivity {
         e.apply();
     }
 
+    /**
+     * Conexión automática y silenciosa: al último lector usado o, si no hay, al único
+     * lector OBD emparejado (p. ej. recién emparejado desde el menú Bluetooth de la radio).
+     */
     private void autoConnectLastDevice() {
-        String lastMac = prefs.getString(KEY_LAST_DEVICE, null);
-        if (lastMac == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+        if (demoActive || obdManager.isBusy() || !btSetup.hasConnectPermission()) return;
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        if (adapter == null) return;
+        try {
+            if (!adapter.isEnabled()) return;
+            String lastMac = prefs.getString(KEY_LAST_DEVICE, null);
+            BluetoothDevice device = lastMac != null
+                    ? adapter.getRemoteDevice(lastMac)
+                    : BluetoothSetup.singleObdBonded(adapter);
+            if (device == null) return;
+            lastAutoAttemptMs = System.currentTimeMillis();
+            silentAttempt = true;
+            if (lastMac == null) prefs.edit().putString(KEY_LAST_DEVICE, device.getAddress()).apply();
+            BtLog.add("Conexión automática con " + device.getAddress());
+            obdManager.connect(device);
+        } catch (Exception ignored) {}
+    }
+
+    /** Conexión pedida por el usuario: los fallos se explican en un diálogo. */
+    private void connectTo(BluetoothDevice device) {
+        if (demoActive) stopDemo();
+        silentAttempt = false;
+        prefs.edit().putString(KEY_LAST_DEVICE, device.getAddress()).apply();
+        obdManager.connect(device);
+    }
+
+    private void retryLastDevice() {
+        String mac = prefs.getString(KEY_LAST_DEVICE, null);
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        if (mac == null || adapter == null || !btSetup.hasConnectPermission()) {
+            showBluetoothDevicePicker();
             return;
         }
-        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-        if (adapter != null && adapter.isEnabled()) {
-            try {
-                BluetoothDevice device = adapter.getRemoteDevice(lastMac);
-                if (device != null) obdManager.connect(device);
-            } catch (Exception ignored) {}
+        try {
+            connectTo(adapter.getRemoteDevice(mac));
+        } catch (Exception e) {
+            showBluetoothDevicePicker();
         }
+    }
+
+    private void showConnectError(String message) {
+        if (errorDialog != null && errorDialog.isShowing()) errorDialog.dismiss();
+        errorDialog = new AlertDialog.Builder(this)
+                .setTitle("No se pudo conectar con el lector")
+                .setMessage(message + "\n\nRevise:\n"
+                        + "• Que el celular NO esté conectado al lector al mismo tiempo: el ELM327 acepta "
+                        + "un solo equipo. Cierre la app en el celular o apague su Bluetooth.\n"
+                        + "• Que el carro esté en contacto y el lector tenga la luz encendida.\n"
+                        + "• Emparejar el lector desde aquí: Ajustes → Conectar escáner OBD2 → "
+                        + "Buscar y emparejar un lector nuevo (PIN 1234 o 0000).\n"
+                        + "• Si sigue fallando, abra Ajustes → Diagnóstico de Bluetooth y envíe una foto.")
+                .setPositiveButton("Reintentar", (d, w) -> retryLastDevice())
+                .setNeutralButton("Diagnóstico", (d, w) ->
+                        btSetup.showReport(prefs.getString(KEY_LAST_DEVICE, null)))
+                .setNegativeButton("Cerrar", null)
+                .show();
     }
 
     private void onConnectPressed() {
@@ -443,7 +508,7 @@ public class MainActivity extends AppCompatActivity {
                 break;
             case ERROR:
                 color = DashWidgets.RED;
-                text = "ERROR OBD2 · REINTENTAR";
+                text = "NO SE PUDO CONECTAR · TOCA PARA REINTENTAR";
                 break;
             default:
                 color = DashWidgets.RED;
@@ -677,8 +742,16 @@ public class MainActivity extends AppCompatActivity {
         boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
         if (requestCode == REQ_LOCATION_PERMS && granted) {
             startGps();
-        } else if (requestCode == REQ_BLUETOOTH_PERMS && granted) {
+        } else if (requestCode == BluetoothSetup.REQ_CONNECT && granted) {
             showBluetoothDevicePicker();
+        } else if (requestCode == BluetoothSetup.REQ_SCAN) {
+            if (granted) {
+                btSetup.startScan();
+            } else {
+                Toast.makeText(this, "Sin ese permiso Android no deja buscar equipos Bluetooth", Toast.LENGTH_LONG).show();
+            }
+            // En Android 11 o anterior el permiso de búsqueda es el de ubicación: sirve también al GPS
+            if (granted && locationManager == null) startGps();
         }
     }
 
@@ -692,65 +765,23 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        BluetoothAdapter btAdapter = BluetoothAdapter.getDefaultAdapter();
-        if (btAdapter == null) {
-            Toast.makeText(this, "Este dispositivo no tiene Bluetooth", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this,
-                    new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN},
-                    REQ_BLUETOOTH_PERMS);
-            return;
-        }
-
-        if (!btAdapter.isEnabled()) {
-            Toast.makeText(this, "Por favor active el Bluetooth en su celular", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        @SuppressLint("MissingPermission")
-        Set<BluetoothDevice> pairedDevices = btAdapter.getBondedDevices();
-        if (pairedDevices == null || pairedDevices.isEmpty()) {
-            Toast.makeText(this, "No hay dispositivos OBD2 emparejados. Empareje su ELM327 en los Ajustes de Bluetooth del teléfono.", Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        List<BluetoothDevice> deviceList = new ArrayList<>(pairedDevices);
-        String[] names = new String[deviceList.size()];
-        for (int i = 0; i < deviceList.size(); i++) {
-            BluetoothDevice d = deviceList.get(i);
-            @SuppressLint("MissingPermission")
-            String name = d.getName() != null ? d.getName() : "Dispositivo OBD2";
-            names[i] = name + "\n" + d.getAddress();
-        }
-
-        new AlertDialog.Builder(this)
-                .setTitle("Seleccionar Escáner OBD2 (ELM327)")
-                .setItems(names, (dialog, which) -> {
-                    BluetoothDevice selected = deviceList.get(which);
-                    prefs.edit().putString(KEY_LAST_DEVICE, selected.getAddress()).apply();
-                    obdManager.connect(selected);
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
+        btSetup.showPicker();
     }
 
     private void showSettingsDialog() {
         String demo = demoActive ? "Detener modo demostración" : "Iniciar modo demostración";
-        String[] items = {"Conectar escáner OBD2", "Perfil del vehículo", "Registrar tanqueo",
-                "Cálculo de consumo", "Calibrar odómetro", demo};
+        String[] items = {"Conectar escáner OBD2", "Diagnóstico de Bluetooth", "Perfil del vehículo",
+                "Registrar tanqueo", "Cálculo de consumo", "Calibrar odómetro", demo};
         new AlertDialog.Builder(this)
                 .setTitle("Ajustes")
                 .setItems(items, (d, which) -> {
                     switch (which) {
                         case 0: showBluetoothDevicePicker(); break;
-                        case 1: showVehicleProfileDialog(); break;
-                        case 2: showFillUpDialog(); break;
-                        case 3: showFuelInfoDialog(); break;
-                        case 4: showOdometerCalibrationDialog(); break;
+                        case 1: btSetup.showReport(prefs.getString(KEY_LAST_DEVICE, null)); break;
+                        case 2: showVehicleProfileDialog(); break;
+                        case 3: showFillUpDialog(); break;
+                        case 4: showFuelInfoDialog(); break;
+                        case 5: showOdometerCalibrationDialog(); break;
                         default:
                             if (demoActive) stopDemo(); else startDemo();
                     }
@@ -927,6 +958,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         mapPage.onResume();
+        // Al volver del menú Bluetooth (p. ej. tras emparejar el lector) se intenta conectar solo
+        if (System.currentTimeMillis() - lastAutoAttemptMs > 20000) autoConnectLastDevice();
     }
 
     @Override
@@ -940,6 +973,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         mapPage.destroy();
+        btSetup.release();
         persistState();
         if (obdManager != null) obdManager.disconnect();
         if (locationManager != null) locationManager.removeUpdates(locationListener);

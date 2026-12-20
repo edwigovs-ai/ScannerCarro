@@ -58,7 +58,7 @@ public class ObdManager {
     private ObdListener listener;
 
     private volatile ElmLink link;
-    private Thread workerThread;
+    private volatile Thread workerThread;
     private volatile boolean isRunning = false;
 
     private volatile FuelModel.Config fuelConfig = FuelModel.Config.gasoline(Double.NaN, 0.85, 1.0);
@@ -105,15 +105,24 @@ public class ObdManager {
         isRunning = true;
         workerThread = new Thread(() -> {
             try {
-                link = factory.open();
+                ElmLink opened = factory.open();
+                if (workerThread != Thread.currentThread()) {
+                    // Se canceló o reemplazó esta sesión mientras se abría el canal
+                    opened.close();
+                    return;
+                }
+                link = opened;
                 notifyState("Conectado a " + name, true);
+                BtLog.add("Conectado a " + name);
                 initElm327();
                 detectSupportedPids();
                 identifyVehicle();
                 pollTelemetryLoop();
             } catch (Exception e) {
-                if (isRunning) {
+                // Solo la sesión vigente informa el error (no un intento viejo ya reemplazado)
+                if (isRunning && workerThread == Thread.currentThread()) {
                     Log.e(TAG, "Fallo de conexión: " + e.getMessage(), e);
+                    BtLog.add("Error: " + e.getMessage());
                     notifyError("Error al conectar con OBD2: " + e.getMessage());
                     disconnect();
                 }
@@ -169,6 +178,11 @@ public class ObdManager {
         return true;
     }
 
+    /** Hay una sesión en curso (conectando o conectada). */
+    public boolean isBusy() {
+        return isRunning;
+    }
+
     public boolean isConnected() {
         return isRunning && link != null;
     }
@@ -180,7 +194,8 @@ public class ObdManager {
     }
 
     private void initElm327() throws Exception {
-        send("ATZ", 1500);   // reinicio
+        String id = send("ATZ", 2500);   // reinicio (algunos clones tardan en responder)
+        BtLog.add("ATZ → " + BtLog.clean(id));
         send("ATE0", 500);   // sin eco
         send("ATL0", 500);   // sin saltos de línea extra
         send("ATS0", 500);   // sin espacios
@@ -194,15 +209,18 @@ public class ObdManager {
         // La primera consulta puede tardar mientras el ELM busca el protocolo ("SEARCHING...")
         for (int base = 0x00; base <= 0xA0; base += 0x20) {
             String resp = send(String.format("01%02X", base), base == 0 ? 6000 : 1500);
+            if (base == 0) BtLog.add("0100 → " + BtLog.clean(resp));
             if (!support.addResponse(base, resp) || !support.hasNextTable(base)) break;
         }
         Log.i(TAG, "PIDs soportados: " + support.count() + (support.isDetected() ? "" : " (detección fallida)"));
+        BtLog.add("PIDs soportados: " + support.count() + (support.isDetected() ? "" : " (la ECU no respondió)"));
     }
 
     private void identifyVehicle() throws Exception {
         VehicleInfo info = new VehicleInfo();
         info.supportedPids = support.count();
         info.vin = VinDecoder.parseVinResponse(send("0902", 3000));
+        BtLog.add("VIN: " + (info.hasVin() ? info.vin : "no disponible"));
         if (info.hasVin()) {
             String[] m = VinDecoder.manufacturer(info.vin);
             info.manufacturer = m[0];
